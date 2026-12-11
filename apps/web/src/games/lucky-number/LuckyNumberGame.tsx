@@ -7,11 +7,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   DEFAULT_LUCKY_SETTINGS,
+  LUCKY_REVEAL_AUTO_SECONDS,
   aliveMains,
   aliveReserves,
   findLuckyPlayer,
 } from '@jawla/shared';
 import type {
+  LuckyChatStatus,
   LuckyGameState,
   LuckyPlayer,
   LuckySettings,
@@ -31,12 +33,31 @@ const SEA = '#00B7FF';
 
 /* ---------------- حقول إعدادات الستريمر ---------------- */
 
-function luckyFields(
+/** حقول إعدادات رقم الحظ — مشتركة بين صفحة اللعبة وشاشة اللعب
+ *  (اللوبي + بين الجولات). أول حقل: كلمة الدخول من شات TikTok. */
+export function luckySettingsFields(
   settings: LuckySettings,
   patch: (p: Partial<LuckySettings>) => void,
   includeTeamNames = false,
 ): SettingsField[] {
-  const fields: SettingsField[] = [];
+  const fields: SettingsField[] = [
+    {
+      key: 'tiktokUsername',
+      label: 'اسم حساب TikTok للستريمر',
+      kind: 'text',
+      value: settings.tiktokUsername,
+      hint: 'بدون @ — الشات بيتربط مباشرة مع بثه، والدخول واللعب تلقائي من الشات',
+      onChange: (v) => patch({ tiktokUsername: String(v) }),
+    },
+    {
+      key: 'joinKeyword',
+      label: 'كلمة الدخول من شات TikTok',
+      kind: 'text',
+      value: settings.joinKeyword,
+      hint: 'المشاهدون يكتبونها في الشات وبينضموا تلقائياً — يحددها الستريمر',
+      onChange: (v) => patch({ joinKeyword: String(v) }),
+    },
+  ];
   if (includeTeamNames) {
     fields.push(
       {
@@ -128,6 +149,8 @@ function luckyFields(
 
 function luckySummaryItems(settings: LuckySettings): { label: string; value: string }[] {
   return [
+    { label: 'بث TikTok', value: settings.tiktokUsername ? `@${settings.tiktokUsername}` : 'بلا TikTok' },
+    { label: 'كلمة الدخول', value: `«${settings.joinKeyword}»` },
     { label: 'موقّت الاختيار', value: `${settings.pickSeconds} ث` },
     { label: 'أساسيون', value: `${settings.mainPerTeam}` },
     { label: 'احتياط', value: `${settings.reservesPerTeam}` },
@@ -188,7 +211,9 @@ function PlayerBox({
         >
           {player.name}
         </span>
-        <span className="block text-[11px] font-bold text-muted">♪ TikTok</span>
+        <span className="block text-[11px] font-bold text-muted">
+          ♪ TikTok{player.tiktokId ? ' • من الشات' : ''}
+        </span>
       </span>
       <span
         className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-latin text-base font-black ${
@@ -210,7 +235,9 @@ function ReserveBox({ player }: { player: LuckyPlayer }) {
         <span className="block truncate font-display text-sm font-black">
           {player.name}
         </span>
-        <span className="block text-[11px] font-bold text-muted">♪ TikTok</span>
+        <span className="block text-[11px] font-bold text-muted">
+          ♪ TikTok{player.tiktokId ? ' • من الشات' : ''}
+        </span>
       </span>
       <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-black text-muted">
         احتياط
@@ -419,7 +446,12 @@ function PickView({ controller }: { controller: LuckyController }) {
   const picker = findLuckyPlayer(state, state.pickerId);
   const oppTeam = state.teams[(1 - state.turnTeam) as 0 | 1];
   const opponents = aliveMains(oppTeam);
-  const interactive = isHost || state.roomCode === null;
+  /** في وضع الشات المتصل لا أحد يضغط — المُقصي يكتب الرقم في الشات.
+   *  إن تعذّر الشات يرجع الضغط للهوست كاحتياط. */
+  const chatAuto =
+    state.chatEntry &&
+    (state.chatStatus === 'live' || state.chatStatus === 'simulated');
+  const interactive = chatAuto ? false : isHost || state.roomCode === null;
   const secs = Math.max(0, Math.ceil(state.timeLeft));
   const pct = Math.max(0, Math.min(100, (state.timeLeft / state.timeTotal) * 100));
   return (
@@ -500,10 +532,63 @@ function PickView({ controller }: { controller: LuckyController }) {
         ))}
       </div>
       <p className="mt-5 text-center text-sm font-black text-muted">
-        {interactive
-          ? 'اضغط بطاقة اللاعب — أو اكتب رقمه في الشات ويضغطه الهوست'
-          : `بانتظار ${picker?.name ?? 'اللاعب'} يختار من الشات…`}
+        {chatAuto
+          ? `بانتظار ${picker?.name ?? 'اللاعب'} يكتب رقم اللاعب في الشات…`
+          : interactive
+            ? 'اضغط بطاقة اللاعب — أو اكتب رقمه في الشات ويضغطه الهوست'
+            : `بانتظار ${picker?.name ?? 'اللاعب'} يختار من الشات…`}
       </p>
+    </div>
+  );
+}
+
+/* ---------------- حالة شات TikTok (تلقائي — بلا إضافة يدوية) ---------------- */
+
+/** بطاقة حالة الشات: الحساب المتصل، حالة الاتصال، كلمة الدخول،
+ *  وعدد المنضمين تلقائياً. الدخول تلقائي بالكامل — لا إضافة يدوية. */
+function ChatStatusCard({ state }: { state: LuckyGameState }) {
+  const labels: Record<LuckyChatStatus, { text: string; cls: string }> = {
+    off: { text: 'غير متصل', cls: 'bg-white/10 text-muted' },
+    connecting: { text: 'بيتصل…', cls: 'bg-[#FFB020]/20 text-[#FFD166]' },
+    live: { text: 'متصل بالبث', cls: 'bg-[#00D9A6]/20 text-[#00D9A6]' },
+    error: { text: 'تعذّر الاتصال', cls: 'bg-brand-red/20 text-brand-red' },
+    simulated: { text: 'محاكاة (تجريبي)', cls: 'bg-[#00B7FF]/20 text-[#4DD2FF]' },
+  };
+  const st = labels[state.chatStatus];
+  const joined = state.addedPlayers.length;
+  return (
+    <div>
+      {state.chatEntry ? (
+        <div>
+          <p className="flex flex-wrap items-center gap-2 text-sm leading-7">
+            <span className="font-black text-white">
+              TikTok: @{state.chatUsername}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-black ${st.cls}`}
+            >
+              {st.text}
+            </span>
+          </p>
+          <p className="mt-2 text-sm leading-7 text-muted">
+            المشاهد يكتب «<b className="text-white">{state.settings.joinKeyword}</b>» في
+            الشات وبينضم تلقائياً — انضم حتى الآن{' '}
+            <b className="text-white">{joined}</b>{' '}
+            {joined === 1 ? 'لاعب' : 'لاعبين'}.
+          </p>
+          {state.chatStatus === 'error' && (
+            <p className="mt-2 rounded-xl border border-brand-red/40 bg-brand-red/10 px-3 py-2 text-xs font-black text-brand-red">
+              الشات غير متصل — تأكد أن الحساب باث لحظتها، أو امسح اسم الحساب
+              لترجع لوضع رمز الغرفة.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm leading-7 text-muted">
+          وضع رمز الغرفة — بدون TikTok: اللاعبون ينضمون برمز الغرفة من
+          هواتفهم. اكتب اسم حساب TikTok في الإعدادات ليرتبط الشات تلقائياً.
+        </p>
+      )}
     </div>
   );
 }
@@ -517,6 +602,10 @@ function HostTools({ controller }: { controller: LuckyController }) {
   if (!state) return null;
   const spinner = findLuckyPlayer(state, state.turnPlayerId);
   const isDirect = state.roomCode === null;
+  /** الشات متصل ويقود اللعب تلقائياً — بلا ضغطات من الهوست */
+  const chatAuto =
+    state.chatEntry &&
+    (state.chatStatus === 'live' || state.chatStatus === 'simulated');
 
   return (
     <div>
@@ -528,24 +617,30 @@ function HostTools({ controller }: { controller: LuckyController }) {
           <p className="mt-1 text-sm leading-7 text-muted">
             {isDirect
               ? 'اختر ماكينة — الدولاب بيدور والنتيجة بتظهر للكل.'
-              : 'اللاعب يكتب 1 أو 2 أو 3 في الشات. اضغط رقم الماكينة اللي كتبه.'}
+              : chatAuto
+                ? `بانتظار ${spinner?.name ?? 'اللاعب'} يكتب 1 أو 2 أو 3 في الشات — الدولاب بيدور تلقائياً.`
+                : 'اللاعب يكتب 1 أو 2 أو 3 في الشات. اضغط رقم الماكينة اللي كتبه.'}
           </p>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            {[1, 2, 3].map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => sendAction({ type: 'spin', machine: m as 1 | 2 | 3 })}
-                className="rounded-xl bg-brand-gradient px-3 py-4 font-latin text-2xl font-black text-white transition hover:opacity-90"
-                dir="ltr"
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-center text-xs font-black text-muted">
-            ماكينة 1 • ماكينة 2 • ماكينة 3
-          </p>
+          {!chatAuto && (
+            <>
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                {[1, 2, 3].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => sendAction({ type: 'spin', machine: m as 1 | 2 | 3 })}
+                    className="rounded-xl bg-brand-gradient px-3 py-4 font-latin text-2xl font-black text-white transition hover:opacity-90"
+                    dir="ltr"
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-center text-xs font-black text-muted">
+                ماكينة 1 • ماكينة 2 • ماكينة 3
+              </p>
+            </>
+          )}
         </div>
       )}
 
@@ -571,13 +666,24 @@ function HostTools({ controller }: { controller: LuckyController }) {
             {state.teams[0].name} {aliveMains(state.teams[0]).length} لاعبين ×{' '}
             {aliveMains(state.teams[1]).length} {state.teams[1].name}
           </p>
-          <button
-            type="button"
-            onClick={() => sendAction({ type: 'next' })}
-            className="mt-4 w-full rounded-xl bg-brand-gradient px-4 py-3.5 font-display font-black text-white transition hover:opacity-90"
-          >
-            الدور التالي
-          </button>
+          {chatAuto ? (
+            <p className="mt-4 rounded-xl bg-white/10 px-4 py-3 text-center font-black text-muted">
+              الدور التالي تلقائياً خلال{' '}
+              {Math.max(
+                0,
+                Math.ceil(LUCKY_REVEAL_AUTO_SECONDS - state.revealClock),
+              )}{' '}
+              ثوانٍ
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={() => sendAction({ type: 'next' })}
+              className="mt-4 w-full rounded-xl bg-brand-gradient px-4 py-3.5 font-display font-black text-white transition hover:opacity-90"
+            >
+              الدور التالي
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowSettings((v) => !v)}
@@ -588,13 +694,19 @@ function HostTools({ controller }: { controller: LuckyController }) {
           {showSettings && (
             <div className="mt-4 rounded-xl border border-surface bg-brand-night px-4 py-3">
               <StreamerSettingsPanel
-                fields={luckyFields(state.settings, (p) =>
+                fields={luckySettingsFields(state.settings, (p) =>
                   sendAction({ type: 'update-settings', settings: p }),
                 )}
                 note="عدد اللاعبين وأسماء الفرق تُعدَّل من هنا أيضاً — أما عدد الأساسيين والاحتياط فيُعدَّل قبل البدء فقط."
               />
             </div>
           )}
+          <div className="mt-4 rounded-xl border border-surface bg-brand-night px-4 py-3">
+            <h4 className="font-display text-base font-black">شات TikTok</h4>
+            <div className="mt-2">
+              <ChatStatusCard state={state} />
+            </div>
+          </div>
         </div>
       )}
 
@@ -628,7 +740,7 @@ function LobbyView({
   controller: LuckyController;
   onExit?: () => void;
 }) {
-  const { state, room, isHost, myTeam, setTeam, start } = controller;
+  const { state, room, isHost, myTeam, setTeam, start, sendAction } = controller;
   const [settings, setSettings] = useState<LuckySettings>(
     state?.settings ?? DEFAULT_LUCKY_SETTINGS,
   );
@@ -665,6 +777,24 @@ function LobbyView({
     start(s);
   };
 
+  /** ربط الشات في اللوبي (قبل البدء): يرسل اسم حساب TikTok وكلمة
+   *  الدخول للخادم فيتصل بالبث، ويدخل المنضمون من الشات للتشكيلة. */
+  const connectChat = () => {
+    sendAction({
+      type: 'update-settings',
+      settings: {
+        tiktokUsername: settings.tiktokUsername,
+        joinKeyword: settings.joinKeyword,
+      },
+    });
+  };
+
+  /** لا بدء في وضع الشات قبل انضمام أساسي واحد على الأقل لكل فريق. */
+  const canStart =
+    !state?.chatEntry ||
+    (aliveMains(state.teams[0]).length > 0 &&
+      aliveMains(state.teams[1]).length > 0);
+
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
       <h1 className="font-display text-3xl font-black">رقم الحظ</h1>
@@ -685,15 +815,81 @@ function LobbyView({
         </Card>
       )}
 
+      <Card className="mt-6 border-2 border-brand-gold/60 bg-brand-gold/10 text-center">
+        <p className="text-sm font-black text-muted">
+          للدخول من TikTok — اكتب في الشات
+        </p>
+        <p className="mt-1 font-display text-4xl font-black text-brand-gold">
+          «{settings.joinKeyword}»
+        </p>
+        <p className="mt-1 text-xs font-bold text-muted">
+          كلمة الدخول يحددها الستريمر — واللي بيكتبها بينضم تلقائياً للفريق
+        </p>
+      </Card>
+
+      {state && (
+        <Card className="mt-6">
+          <h2 className="font-display text-lg font-black">
+            شات TikTok — الدخول تلقائي
+          </h2>
+          <div className="mt-3">
+            <ChatStatusCard state={state} />
+          </div>
+          {(isHost || isDirect) && (
+            <Button
+              className="mt-4 w-full py-3"
+              variant="outline"
+              onClick={connectChat}
+              disabled={!settings.tiktokUsername.trim()}
+            >
+              {state.chatStatus === 'live' || state.chatStatus === 'simulated'
+                ? 'الشات متصل — اضغط لإعادة الربط'
+                : 'اربط شات TikTok'}
+            </Button>
+          )}
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <TeamPanel
+              team={state.teams[0]}
+              color={FIRE}
+              active={false}
+              turnPlayerId={null}
+            />
+            <TeamPanel
+              team={state.teams[1]}
+              color={SEA}
+              active={false}
+              turnPlayerId={null}
+            />
+          </div>
+          {state.chatEntry &&
+            state.teams[0].players.length === 0 &&
+            state.teams[1].players.length === 0 && (
+              <p className="mt-3 text-center text-sm font-black text-muted">
+                لسا ما انضم حدا — أول من يكتب «{state.settings.joinKeyword}» في
+                الشات بينضم لفريق النار.
+              </p>
+            )}
+        </Card>
+      )}
+
       {(isHost || isDirect) && (
         <Card className="mt-6">
           <StreamerSettingsPanel
-            fields={luckyFields(settings, patchSettings, true)}
+            fields={luckySettingsFields(settings, patchSettings, true)}
             note="إعدادات اللعبة — اختر ما يناسب بثك قبل البدء."
           />
-          <Button className="mt-6 w-full py-3.5 text-base" onClick={begin}>
+          <Button
+            className="mt-6 w-full py-3.5 text-base"
+            onClick={begin}
+            disabled={!canStart}
+          >
             ابدأ اللعبة
           </Button>
+          {!canStart && (
+            <p className="mt-2 text-center text-xs font-black text-[#FFD166]">
+              لازم لاعب أساسي واحد على الأقل بكل فريق من الشات قبل البدء
+            </p>
+          )}
         </Card>
       )}
 
@@ -904,6 +1100,23 @@ export default function LuckyNumberGame({
         <h1 className="font-display text-2xl font-black md:text-3xl">رقم الحظ</h1>
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-black text-muted">
+            الدخول: «{state.settings.joinKeyword}» في الشات
+          </span>
+          {state.chatEntry && (
+            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-black text-muted">
+              TikTok: @{state.chatUsername} •{' '}
+              {state.chatStatus === 'live'
+                ? 'متصل'
+                : state.chatStatus === 'simulated'
+                  ? 'محاكاة'
+                  : state.chatStatus === 'connecting'
+                    ? 'بيتصل…'
+                    : state.chatStatus === 'error'
+                      ? 'تعذّر الاتصال'
+                      : 'غير متصل'}
+            </span>
+          )}
+          <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-black text-muted">
             الدور {state.round} • دور {state.teams[state.turnTeam].name}
           </span>
           {state.roomCode && (
@@ -963,9 +1176,10 @@ export default function LuckyNumberGame({
             <HostTools controller={controller} />
           ) : (
             <div>
-              <h3 className="font-display text-xl font-black">بانتظار الهوست…</h3>
+              <h3 className="font-display text-xl font-black">اللعب تلقائي من الشات</h3>
               <p className="mt-1 text-sm leading-7 text-muted">
-                الهوست يقرأ الشات ويشغّل الدولاب. تابع النتيجة هنا لحظة بلحظة.
+                اللاعبون يكتبون في شات TikTok واللعبة بتشتغل لحالها — تابع
+                النتيجة هنا لحظة بلحظة.
               </p>
             </div>
           )}

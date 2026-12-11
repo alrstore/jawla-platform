@@ -203,6 +203,128 @@ console.log('\n— رقم الحظ: الإعدادات والتحولات الم
   check('الدور يتناوب بين الفريقين ولاعبيهم', s.turnTeam === 0 && s.turnPlayerId !== firstTurn && seaTurn !== null);
 }
 
+console.log('\n— رقم الحظ: وضع شات TikTok والدخول التلقائي —');
+{
+  // اشتقاق وضع الشات من الإعدادات
+  const chat = createLuckyState(null, 'stream', clampLuckySettings({ tiktokUsername: 'streamer1' }));
+  check('بث + حساب TikTok → chatEntry', chat.chatEntry === true);
+  check('التشكيلة تبدأ فارغة في وضع الشات', chat.teams[0].players.length === 0 && chat.teams[1].players.length === 0);
+  check('حالة الشات «بيتصل» عند البناء', chat.chatStatus === 'connecting' && chat.chatUsername === 'streamer1');
+  const noChat = createLuckyState(null, 'stream');
+  check('بث بلا حساب → تشكيلة وهمية', noChat.chatEntry === false && aliveMains(noChat.teams[0]).length === 4);
+  const direct = createLuckyState(null, 'direct', clampLuckySettings({ tiktokUsername: 'streamer1' }));
+  check('اللعب المباشر بلا شات حتى مع حساب', direct.chatEntry === false && aliveMains(direct.teams[0]).length === 4);
+
+  // تقييد اسم الحساب
+  check('الـ @ تُحذف من اسم الحساب', clampLuckySettings({ tiktokUsername: '@streamer1' }).tiktokUsername === 'streamer1');
+  check('رموز غير صالحة تُحذف من اسم الحساب', clampLuckySettings({ tiktokUsername: 'strea$mer!1' }).tiktokUsername === 'streamer1');
+  check('اسم الحساب الطويل يُقصّر لـ 24', clampLuckySettings({ tiktokUsername: 'a'.repeat(40) }).tiktokUsername.length === 24);
+
+  // الكلمة الافتراضية والتقييد
+  const s0 = startLucky();
+  check('الكلمة الافتراضية «حظ»', s0.settings.joinKeyword === 'حظ');
+  const s1 = startLucky({ joinKeyword: 'جولة' });
+  check('كلمة مخصصة من الإعدادات', s1.settings.joinKeyword === 'جولة');
+  const c1 = clampLuckySettings({ joinKeyword: '   ' });
+  check('كلمة فارغة → الافتراضي', c1.joinKeyword === 'حظ');
+  const c2 = clampLuckySettings({ joinKeyword: 'حظ'.repeat(13) });
+  check('الكلمة الطويلة تُقصّر لـ 24', c2.joinKeyword.length === 24);
+
+  // مساعدان: حالة شات في اللوبي + انضمام من الشات
+  const chatLobby = (): LuckyGameState =>
+    createLuckyState(null, 'stream', clampLuckySettings({ tiktokUsername: 'streamer1' }));
+  const join = (s: LuckyGameState, id: string, name: string): LuckyGameState =>
+    luckyReducer(s, { type: 'chat-join', tiktokId: id, name });
+
+  // ترتيب الملء: أساسيو النار ثم أساسيو البحر ثم الاحتياط
+  let s = chatLobby();
+  const names = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل'];
+  for (let i = 0; i < 12; i += 1) {
+    s = join(s, `user${i}`, names[i]);
+  }
+  check('12 منضماً يملؤون التشكيلة', aliveMains(s.teams[0]).length === 4 && aliveMains(s.teams[1]).length === 4 && aliveReserves(s.teams[0]).length === 2 && aliveReserves(s.teams[1]).length === 2);
+  check(
+    'أرقام الأساسيين 1-8 حسب ترتيب الدخول',
+    JSON.stringify(s.teams[0].players.filter((p) => p.status === 'main').map((p) => p.number)) === '[1,2,3,4]' &&
+      JSON.stringify(s.teams[1].players.filter((p) => p.status === 'main').map((p) => p.number)) === '[5,6,7,8]',
+  );
+  check('المنضمون يحملون tiktokId', s.teams[0].players[0].tiktokId === 'user0' && s.teams[1].players[0].tiktokId === 'user4');
+  check('الاحتياط بلا رقم', s.teams[0].players.filter((p) => p.status === 'reserve').every((p) => p.number === 0));
+  check('الرقم التالي 9', s.nextNumber === 9);
+  check('الدور الأول لأول منضم في النار', s.turnPlayerId === 'c0');
+  const full = s;
+  s = join(s, 'user12', 'م');
+  check('التشكيلة الممتلئة ترفض منضماً جديداً', s === full);
+  s = join(s, 'user0', 'أ');
+  check('الدخول المكرر لنفس الحساب مرفوض', s === full);
+  s = join(s, '  ', 'فارغ');
+  check('معرّف فارغ مرفوض', s === full);
+  s = join(s, 'user13', '   ');
+  check('اسم فارغ مرفوض', s === full);
+
+  // chat-join في وضع رمز الغرفة مرفوض
+  const roomLobby = createLuckyState(null, 'direct');
+  const roomBefore = roomLobby;
+  const roomAfter = luckyReducer(roomLobby, { type: 'chat-join', tiktokId: 'u1', name: 'مشاهد' });
+  check('chat-join بلا وضع شات مرفوض', roomAfter === roomBefore);
+
+  // انضمام بين الجولات: احتياط فقط
+  s = chatLobby();
+  for (let i = 0; i < 8; i += 1) s = join(s, `m${i}`, names[i]);
+  s = luckyReducer(s, { type: 'start', mode: 'stream', settings: s.settings });
+  check('البدء يحافظ على المنضمين من الشات', s.phase === 'play' && s.teams[0].players[0].name === 'أ' && s.teams[0].players[0].tiktokId === 'm0');
+  s = spinTo(s, [1, 2, 3]);
+  check('وصلنا reveal بعد دور بلا نتيجة', s.phase === 'reveal');
+  s = join(s, 'r1', 'احتياطي1');
+  check('احتياط بين الجولات مسموح', aliveReserves(s.teams[0]).length === 1 && s.teams[0].players.some((p) => p.name === 'احتياطي1' && p.status === 'reserve'));
+  s = join(s, 'r2', 'احتياطي2');
+  check('احتياط ثانٍ بين الجولات (الفريق الأول أولاً)', aliveReserves(s.teams[0]).length === 2);
+  s = join(s, 'r3', 'احتياطي3');
+  check('احتياط للفريق الثاني بعد امتلاء الأول', aliveReserves(s.teams[1]).length === 1);
+  s = join(s, 'r4', 'احتياطي4');
+  check('احتياط رابع يملأ الفريق الثاني', aliveReserves(s.teams[1]).length === 2);
+  s = join(s, 'r5', 'احتياطي5');
+  check('الاحتياط الممتلئ بين الجولات مرفوض', !s.teams[0].players.some((p) => p.name === 'احتياطي5') && !s.teams[1].players.some((p) => p.name === 'احتياطي5'));
+
+  // انضمام أثناء اللعب مرفوض
+  s = chatLobby();
+  for (let i = 0; i < 8; i += 1) s = join(s, `m${i}`, names[i]);
+  s = luckyReducer(s, { type: 'start', mode: 'stream', settings: s.settings });
+  const playBefore = s;
+  s = join(s, 'late', 'متأخر');
+  check('انضمام أثناء اللعب مرفوض', s === playBefore);
+
+  // set-chat
+  s = chatLobby();
+  s = luckyReducer(s, { type: 'set-chat', status: 'live', username: 'streamer1' });
+  check('set-chat يحدّث الحالة', s.chatStatus === 'live' && s.chatUsername === 'streamer1');
+  s = luckyReducer(s, { type: 'set-chat', status: 'off', username: null });
+  check('set-chat يفصل الشات', s.chatStatus === 'off' && s.chatUsername === null);
+
+  // الانتقال التلقائي للدور التالي بين الجولات في وضع الشات
+  s = chatLobby();
+  for (let i = 0; i < 8; i += 1) s = join(s, `m${i}`, names[i]);
+  s = luckyReducer(s, { type: 'start', mode: 'stream', settings: s.settings });
+  s = spinTo(s, [1, 2, 3]);
+  check('وصلنا reveal في وضع الشات', s.phase === 'reveal');
+  s = tickFor(s, 4);
+  check('قبل 5 ثوانٍ يبقى reveal', s.phase === 'reveal');
+  s = tickFor(s, 1.5);
+  check('بعد 5 ثوانٍ ينتقل الدور تلقائياً', s.phase === 'play' && s.turnTeam === 1 && s.round === 2);
+  // في وضع رمز الغرفة لا انتقال تلقائي
+  s = startLucky();
+  s = spinTo(s, [1, 2, 3]);
+  s = tickFor(s, 10);
+  check('بلا شات: reveal لا ينتقل تلقائياً', s.phase === 'reveal');
+
+  // تغيير الكلمة وحساب TikTok بين الجولات وفي اللوبي
+  s = chatLobby();
+  s = luckyReducer(s, { type: 'update-settings', settings: { joinKeyword: 'جولة777' } });
+  check('تغيير الكلمة في اللوبي', s.settings.joinKeyword === 'جولة777');
+  s = luckyReducer(s, { type: 'update-settings', settings: { tiktokUsername: 'streamer2' } });
+  check('تغيير حساب TikTok في اللوبي', s.settings.tiktokUsername === 'streamer2' && s.chatUsername === 'streamer2');
+}
+
 /* ================= معركة الصور: الإعدادات ================= */
 
 console.log('\n— معركة الصور: الافتراضي يساوي السلوك الحالي —');

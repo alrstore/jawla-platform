@@ -14,6 +14,7 @@ import {
   ensureLuckyGame,
   handleLuckyAction,
   handleLuckyStart,
+  setLuckySocket,
 } from '../games/lucky-number';
 
 export function attachSocket(httpServer: HttpServer): Server {
@@ -22,6 +23,9 @@ export function attachSocket(httpServer: HttpServer): Server {
     // نعكس أصل الطلب بدل تقييده بمضيف التطوير المحلي.
     cors: { origin: true, methods: ['GET', 'POST'] },
   });
+
+  // رقم الحظ: حقن رسائل شات التطوير يحتاج مرجع الخادم
+  setLuckySocket(io);
 
   io.on('connection', (socket) => {
     // الانضمام إلى غرفة برمزها

@@ -42,7 +42,7 @@ async function main() {
   // ---- تشغيل الخادم المبني ----
   const server = spawn('node', ['apps/server/dist/index.js'], {
     cwd: new URL('..', import.meta.url).pathname,
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', NODE_ENV: 'production' },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', NODE_ENV: 'production', LUCKY_CHAT_SIMULATED: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let serverOut = '';
@@ -156,6 +156,123 @@ async function main() {
 
     host.disconnect();
     player.disconnect();
+
+    // ---- رقم الحظ: شات TikTok محاكى (عبر /api/game/dev/lucky-chat) ----
+    console.log('\n— رقم الحظ: شات TikTok محاكى —');
+    async function chat(code, uniqueId, nickname, comment) {
+      const r = await fetch(`${BASE}/api/game/dev/lucky-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, uniqueId, nickname, comment }),
+      });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    }
+    const badChat = await chat('ZZZZ', 'u', 'x', 'حظ');
+    check('حقن شات لغرفة غير موجودة → 404', badChat.status === 404);
+
+    const room3 = (await (await fetch(`${BASE}/api/game/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameSlug: 'lucky-number', hostId: 'host-4', hostName: 'الهوست' }),
+    })).json()).data;
+    const host4 = io(BASE, { transports: ['websocket'] });
+    let lastLucky3 = null;
+    const errors3 = [];
+    host4.on('lucky:state', (s) => { lastLucky3 = s; });
+    host4.on('lucky:error', (e) => errors3.push(e.message));
+    host4.emit('room:join', { code: room3.code, userId: 'host-4', name: 'الهوست' });
+    await waitFor(() => (lastLucky3?.phase === 'lobby' ? lastLucky3 : null), 5000, 'room3 lobby');
+    // الهوست يربط TikTok من الإعدادات في اللوبي
+    host4.emit('lucky:action', { code: room3.code, action: { type: 'update-settings', settings: { tiktokUsername: 'streamer1', joinKeyword: 'حظ', pickSeconds: 5 } } });
+    await waitFor(() => (lastLucky3?.chatStatus === 'simulated' ? lastLucky3 : null), 5000, 'chat simulated');
+    check('ربط TikTok في اللوبي → chatStatus simulated', lastLucky3.chatEntry === true && lastLucky3.chatUsername === 'streamer1');
+    check('التشكيلة فارغة في وضع الشات', lastLucky3.teams[0].players.length === 0 && lastLucky3.teams[1].players.length === 0);
+
+    // الدخول من الشات: 8 لاعبين بكلمة «حظ»
+    const chatNames = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح'];
+    for (let i = 0; i < 8; i += 1) {
+      const r = await chat(room3.code, `user${i}`, chatNames[i], 'حظ');
+      if (r.status !== 200) check(`حقن «حظ» من user${i} → 200`, false, `status ${r.status}`);
+    }
+    await waitFor(() => (lastLucky3?.teams[0].players.filter((p) => p.status === 'main').length === 4 && lastLucky3?.teams[1].players.filter((p) => p.status === 'main').length === 4 ? lastLucky3 : null), 5000, '8 joined');
+    check('ترتيب الدخول من الشات: النار 1-4 والبحر 5-8', JSON.stringify(lastLucky3.teams[0].players.filter((p) => p.status === 'main').map((p) => p.number)) === '[1,2,3,4]' && JSON.stringify(lastLucky3.teams[1].players.filter((p) => p.status === 'main').map((p) => p.number)) === '[5,6,7,8]');
+    check('أسماء TikTok في التشكيلة', lastLucky3.teams[0].players[0].name === 'أ' && lastLucky3.teams[0].players[0].tiktokId === 'user0');
+
+    // البدء من الشات
+    host4.emit('lucky:start', { code: room3.code, mode: 'stream', settings: { tiktokUsername: 'streamer1', joinKeyword: 'حظ', pickSeconds: 5 } });
+    await waitFor(() => (lastLucky3?.phase === 'play' ? lastLucky3 : null), 5000, 'room3 play');
+    check('البدء من الشات → play وحالة الشات تبقى simulated', lastLucky3.turnPlayerId === 'c0' && lastLucky3.chatStatus === 'simulated');
+
+    // ضغطة هوست أثناء اتصال الشات مرفوضة
+    errors3.length = 0;
+    host4.emit('lucky:action', { code: room3.code, action: { type: 'spin', machine: 1 } });
+    await sleep(400);
+    check('ضغطة spin من الهوست مرفوضة والشات متصل', errors3.some((m) => m.includes('تلقائي')));
+
+    // دوران من الشات: صاحب الدور يكتب 1
+    let s3 = lastLucky3;
+    let turn3 = s3.teams.flatMap((t) => t.players).find((p) => p.id === s3.turnPlayerId);
+    const spinRes = await chat(room3.code, turn3.tiktokId, turn3.name, '1');
+    check('حقن 1 من صاحب الدور → spin فوراً', spinRes.body?.data?.phase === 'spin');
+    await waitFor(() => (lastLucky3?.phase === 'pick' || lastLucky3?.phase === 'reveal' ? lastLucky3 : null), 10000, 'spin resolves');
+    check('الدولاب يحسم من الشات', lastLucky3.phase === 'pick' || lastLucky3.phase === 'reveal');
+    if (lastLucky3.phase === 'pick') {
+      const picker3 = lastLucky3.teams.flatMap((t) => t.players).find((p) => p.id === lastLucky3.pickerId);
+      const target3 = lastLucky3.teams[1 - lastLucky3.turnTeam].players.find((p) => p.status === 'main');
+      await chat(room3.code, picker3.tiktokId, picker3.name, String(target3.number));
+      await waitFor(() => (lastLucky3?.phase === 'reveal' || lastLucky3?.phase === 'finished' ? lastLucky3 : null), 5000, 'reveal after chat pick');
+      check('اختيار من الشات يُقصي الهدف', lastLucky3.teams[1 - lastLucky3.turnTeam].players.find((p) => p.number === target3.number)?.status === 'out');
+    } else {
+      await waitFor(() => (lastLucky3?.phase === 'play' ? lastLucky3 : null), 10000, 'reveal auto-advance');
+      check('reveal ينتقل تلقائياً من الشات', lastLucky3.phase === 'play');
+    }
+
+    // مهلة الاختيار من الشات: نصل لـ pick ثم لا نختار
+    let picked3 = false;
+    for (let attempt = 0; attempt < 12 && !picked3; attempt += 1) {
+      s3 = lastLucky3;
+      if (s3.phase === 'finished') break;
+      if (s3.phase === 'reveal') {
+        await waitFor(() => (lastLucky3?.phase === 'play' ? lastLucky3 : null), 10000, 'reveal advance');
+        continue;
+      }
+      if (s3.phase === 'pick') { picked3 = true; break; }
+      if (s3.phase === 'play') {
+        turn3 = s3.teams.flatMap((t) => t.players).find((p) => p.id === s3.turnPlayerId);
+        await chat(room3.code, turn3.tiktokId, turn3.name, '2');
+        await waitFor(() => (lastLucky3?.phase === 'pick' || lastLucky3?.phase === 'reveal' ? lastLucky3 : null), 10000, 'spin for timeout test');
+        if (lastLucky3.phase === 'pick') picked3 = true;
+      } else break;
+    }
+    check('وصلنا لـ pick لاختبار المهلة من الشات', picked3);
+    if (picked3) {
+      const pickerId3 = lastLucky3.pickerId;
+      await waitFor(() => (lastLucky3?.phase === 'reveal' || lastLucky3?.phase === 'finished' ? lastLucky3 : null), 12000, 'pick timeout');
+      const picker3 = [...lastLucky3.teams[0].players, ...lastLucky3.teams[1].players].find((p) => p.id === pickerId3);
+      check('مهلة 5 ثوانٍ بلا اختيار تُقصي المُقصي', picker3?.status === 'out');
+    }
+
+    // إكمال اللعبة حتى الفوز — كل شيء من الشات
+    let guard3 = 0;
+    while (lastLucky3.phase !== 'finished' && guard3 < 40) {
+      guard3 += 1;
+      s3 = lastLucky3;
+      if (s3.phase === 'play') {
+        turn3 = s3.teams.flatMap((t) => t.players).find((p) => p.id === s3.turnPlayerId);
+        await chat(room3.code, turn3.tiktokId, turn3.name, '1');
+        await waitFor(() => (lastLucky3?.phase === 'pick' || lastLucky3?.phase === 'reveal' || lastLucky3?.phase === 'finished' ? lastLucky3 : null), 10000, 'spin to finish');
+      } else if (s3.phase === 'pick') {
+        const picker3 = s3.teams.flatMap((t) => t.players).find((p) => p.id === s3.pickerId);
+        const opp3 = s3.teams[1 - s3.turnTeam].players.filter((p) => p.status === 'main');
+        if (opp3.length === 0) break;
+        await chat(room3.code, picker3.tiktokId, picker3.name, String(opp3[0].number));
+        await sleep(300);
+      } else if (s3.phase === 'reveal') {
+        await waitFor(() => (lastLucky3?.phase === 'play' || lastLucky3?.phase === 'finished' ? lastLucky3 : null), 10000, 'reveal to finish');
+      } else break;
+    }
+    check('اللعبة تنتهي بفائز عبر الشات فقط', lastLucky3.phase === 'finished' && lastLucky3.winner !== null);
+    host4.disconnect();
 
     // ---- الفوز في غرفة ثانية (فريقان من 2) ----
     console.log('\n— الفوز —');

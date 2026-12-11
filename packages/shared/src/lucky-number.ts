@@ -4,8 +4,12 @@
  *  القواعد كما أقرّها الستريمر: 7 تُقصي لاعباً أساسياً، 77 لاعبين،
  *  777 ثلاثة، وأي رقمان متشابهان (مثل 55) يجيبان لاعباً من الاحتياط.
  *  الاختيار للإقصاء من الشات برقم اللاعب، مع موقّت — ومن لا يختار
- *  في الوقت يُقصى هو نفسه. الحالة آلة حالات نقية: كل التغييرات
- *  تمر عبر luckyReducer. */
+ *  في الوقت يُقصى هو نفسه.
+ *  الدخول واللعب تلقائي بالكامل من شات TikTok: المشاهد يكتب كلمة
+ *  الدخول (يحددها الستريمر) فينضم لحاله، وصاحب الدور يكتب 1 أو 2
+ *  أو 3 فيدور الدولاب، والمُقصي يكتب رقم اللاعب فيُقصى — بلا أي
+ *  ضغطة من الهوست أثناء اللعب. الهوست يبدأ ويوقف ويضبط الإعدادات
+ *  فقط. الحالة آلة حالات نقية: كل التغييرات تمر عبر luckyReducer. */
 import type { BattleMode } from './battle-pictures';
 
 export type LuckyPhase =
@@ -16,6 +20,15 @@ export type LuckyPhase =
   | 'reveal'
   | 'finished';
 
+/** حالة اتصال شات TikTok: off بلا TikTok، connecting بيتصل، live
+ *  متصل بالبث، error فشل الاتصال، simulated محاكاة للاختبار. */
+export type LuckyChatStatus =
+  | 'off'
+  | 'connecting'
+  | 'live'
+  | 'error'
+  | 'simulated';
+
 export type LuckyPlayerStatus = 'main' | 'reserve' | 'out';
 
 export interface LuckyPlayer {
@@ -25,6 +38,22 @@ export interface LuckyPlayer {
   number: number;
   color: string;
   status: LuckyPlayerStatus;
+  /** معرّف TikTok للمشاهد (uniqueId) — به يُطابَق الشات مع اللاعب.
+   *  غائب عند اللاعبين الوهميين في وضع رمز الغرفة واللعب المباشر. */
+  tiktokId?: string;
+}
+
+/** لاعب انضم تلقائياً من شات TikTok بكتابة كلمة الدخول — يُحفَظ
+ *  منفصلاً عن التشكيلة الوهمية ليبقى بعد إعادة البناء (بدء/تعديل
+ *  إعدادات). في وضع شات TikTok لا تشكيلة وهمية أصلاً: هؤلاء هم
+ *  كل اللاعبين. */
+export interface AddedLuckyPlayer {
+  id: string;
+  name: string;
+  /** معرّف TikTok (uniqueId) — لمنع الدخول المكرر وللتعرف على اللاعب */
+  tiktokId: string;
+  team: 0 | 1;
+  role: 'main' | 'reserve';
 }
 
 export interface LuckyTeamState {
@@ -55,6 +84,12 @@ export interface LuckySettings {
   elimTripleSeven: number;
   /** رقمان متشابهان يجيبان لاعباً من الاحتياط */
   pairBringsReserve: boolean;
+  /** كلمة الدخول من شات TikTok — يحددها الستريمر، ومن يكتبها
+   *  في الشات ينضم تلقائياً للتشكيلة. */
+  joinKeyword: string;
+  /** اسم حساب TikTok للستريمر (بدون @) — به يتصل الخادم ببثه
+   *  ويقرأ الشات تلقائياً. فارغ = بلا TikTok (دخول برمز الغرفة). */
+  tiktokUsername: string;
 }
 
 export const DEFAULT_LUCKY_SETTINGS: LuckySettings = {
@@ -66,6 +101,8 @@ export const DEFAULT_LUCKY_SETTINGS: LuckySettings = {
   elimDoubleSeven: 2,
   elimTripleSeven: 3,
   pairBringsReserve: true,
+  joinKeyword: 'حظ',
+  tiktokUsername: '',
 };
 
 /** دمج إعدادات جزئية مع الافتراضي، مع تقييد القيم بنطاقات آمنة. */
@@ -82,6 +119,14 @@ export function clampLuckySettings(
     Math.max(min, Math.min(max, Math.floor(Number.isFinite(v) ? (v as number) : fallback)));
   const name = (v: string | undefined, fallback: string): string =>
     (v ?? '').trim().slice(0, 24) || fallback;
+  const keyword = (v: string | undefined): string =>
+    (v ?? '').trim().slice(0, 24) || d.joinKeyword;
+  const username = (v: string | undefined): string =>
+    (v ?? '')
+      .trim()
+      .replace(/^@+/, '')
+      .replace(/[^A-Za-z0-9._]/g, '')
+      .slice(0, 24);
   return {
     pickSeconds: n(partial.pickSeconds, d.pickSeconds, 5, 120),
     mainPerTeam: n(partial.mainPerTeam, d.mainPerTeam, 2, 8),
@@ -94,6 +139,8 @@ export function clampLuckySettings(
     elimDoubleSeven: n(partial.elimDoubleSeven, d.elimDoubleSeven, 1, 5),
     elimTripleSeven: n(partial.elimTripleSeven, d.elimTripleSeven, 1, 5),
     pairBringsReserve: partial.pairBringsReserve ?? d.pairBringsReserve,
+    joinKeyword: keyword(partial.joinKeyword),
+    tiktokUsername: username(partial.tiktokUsername),
   };
 }
 
@@ -101,6 +148,10 @@ export function clampLuckySettings(
 
 /** مدة دوران الدولاب بالثواني قبل ظهور النتيجة */
 export const LUCKY_SPIN_SECONDS = 2;
+
+/** ثواني مرحلة الكشف قبل الانتقال التلقائي للدور التالي
+ *  في وضع شات TikTok (بلا ضغطة «الدور التالي» من الهوست). */
+export const LUCKY_REVEAL_AUTO_SECONDS = 5;
 
 /** أسماء وهمية للتشكيلة الافتراضية — صورهم الحقيقية تأتي لاحقاً
  *  من ربط TikTok، أما الآن فأول حرف من الاسم هو الصورة. */
@@ -126,6 +177,13 @@ export interface LuckyGameState {
   roomCode: string | null;
   mode: BattleMode;
   settings: LuckySettings;
+  /** دخول تلقائي من شات TikTok (بلا تشكيلة وهمية) — مشتق من
+   *  الإعدادات عند بناء الحالة: وضع بث + اسم حساب TikTok. */
+  chatEntry: boolean;
+  /** حالة اتصال الشات (يحدّثها الخادم — ليست من المختزِل). */
+  chatStatus: LuckyChatStatus;
+  /** حساب TikTok المتصل به الشات حالياً (null بلا TikTok). */
+  chatUsername: string | null;
   teams: [LuckyTeamState, LuckyTeamState];
   /** الفريق صاحب الدور */
   turnTeam: 0 | 1;
@@ -149,6 +207,9 @@ export interface LuckyGameState {
   timeTotal: number;
   /** ثوانٍ منذ بدء دوران الدولاب */
   spinClock: number;
+  /** ثوانٍ منذ بدء مرحلة الكشف — للانتقال التلقائي للدور التالي
+   *  في وضع الشات بعد LUCKY_REVEAL_AUTO_SECONDS. */
+  revealClock: number;
   /** عدد الأدوار منذ بداية اللعبة */
   round: number;
   /** الفائز — null قبل النهاية أو عند التعادل النادر */
@@ -158,6 +219,10 @@ export interface LuckyGameState {
   log: string[];
   /** فريق كل لاعب في الغرفة (معرّف اللاعب ← 0 نار / 1 بحر) */
   playerTeams: Record<string, 0 | 1>;
+  /** لاعبون أضافهم الهوست من شات TikTok — يبقون بعد إعادة البناء */
+  addedPlayers: AddedLuckyPlayer[];
+  /** عدّاد معرّفات اللاعبين المضافين (c0, c1, …) */
+  customSeq: number;
 }
 
 /* ---------------- مساعدات ---------------- */
@@ -192,31 +257,67 @@ function buildTeam(
   mainCount: number,
   reserveCount: number,
   startNumber: number,
+  addedMains: AddedLuckyPlayer[],
+  addedReserves: AddedLuckyPlayer[],
+  chatEntry: boolean,
 ): { team: LuckyTeamState; nextNumber: number } {
   const players: LuckyPlayer[] = [];
-  for (let i = 0; i < mainCount; i += 1) {
+  // المنضمون من الشات أولاً (بأسمائهم من TikTok)؛ في وضع رمز الغرفة
+  // واللعب المباشر يكمل الوهميون العدد المطلوب — أما في وضع الشات
+  // فلا وهميين: التشكيلة هم المنضمون فقط.
+  addedMains.forEach((a, i) => {
     players.push({
-      id: `${prefix}${i}`,
-      name: mainNames[i % mainNames.length],
+      id: a.id,
+      name: a.name,
       number: startNumber + i,
       color: PLAYER_COLORS[i % PLAYER_COLORS.length],
       status: 'main',
+      tiktokId: a.tiktokId,
+    });
+  });
+  const fillerMains = chatEntry
+    ? 0
+    : Math.max(0, mainCount - addedMains.length);
+  for (let i = 0; i < fillerMains; i += 1) {
+    players.push({
+      id: `${prefix}${i}`,
+      name: mainNames[(addedMains.length + i) % mainNames.length],
+      number: startNumber + addedMains.length + i,
+      color: PLAYER_COLORS[(addedMains.length + i) % PLAYER_COLORS.length],
+      status: 'main',
     });
   }
-  for (let i = 0; i < reserveCount; i += 1) {
+  addedReserves.forEach((a, i) => {
+    players.push({
+      id: a.id,
+      name: a.name,
+      number: 0,
+      color:
+        PLAYER_COLORS[(mainCount + i) % PLAYER_COLORS.length],
+      status: 'reserve',
+      tiktokId: a.tiktokId,
+    });
+  });
+  const fillerReserves = chatEntry
+    ? 0
+    : Math.max(0, reserveCount - addedReserves.length);
+  for (let i = 0; i < fillerReserves; i += 1) {
     players.push({
       id: `${prefix}r${i}`,
-      name: reserveNames[i % reserveNames.length],
+      name: reserveNames[(addedReserves.length + i) % reserveNames.length],
       number: 0,
-      color: PLAYER_COLORS[(mainCount + i) % PLAYER_COLORS.length],
+      color:
+        PLAYER_COLORS[(mainCount + addedReserves.length + i) % PLAYER_COLORS.length],
       status: 'reserve',
     });
   }
-  return { team: { name, players }, nextNumber: startNumber + mainCount };
+  return { team: { name, players }, nextNumber: startNumber + addedMains.length + fillerMains };
 }
 
 export function buildLuckyTeams(
   settings: LuckySettings,
+  added: AddedLuckyPlayer[] = [],
+  chatEntry = false,
 ): [LuckyTeamState, LuckyTeamState] {
   const fire = buildTeam(
     'f',
@@ -226,6 +327,9 @@ export function buildLuckyTeams(
     settings.mainPerTeam,
     settings.reservesPerTeam,
     1,
+    added.filter((a) => a.team === 0 && a.role === 'main'),
+    added.filter((a) => a.team === 0 && a.role === 'reserve'),
+    chatEntry,
   );
   const sea = buildTeam(
     's',
@@ -235,26 +339,47 @@ export function buildLuckyTeams(
     settings.mainPerTeam,
     settings.reservesPerTeam,
     fire.nextNumber,
+    added.filter((a) => a.team === 1 && a.role === 'main'),
+    added.filter((a) => a.team === 1 && a.role === 'reserve'),
+    chatEntry,
   );
   return [fire.team, sea.team];
+}
+
+/** العدّاد التالي للمعرّفات المخصصة — بعد أعلى معرّف موجود. */
+function nextCustomSeq(added: AddedLuckyPlayer[]): number {
+  return added.reduce((m, a) => {
+    const n = Number.parseInt(a.id.slice(1), 10);
+    return Number.isFinite(n) ? Math.max(m, n + 1) : m;
+  }, 0);
 }
 
 export function createLuckyState(
   roomCode: string | null,
   mode: BattleMode,
   settings: LuckySettings = DEFAULT_LUCKY_SETTINGS,
+  added: AddedLuckyPlayer[] = [],
 ): LuckyGameState {
-  const teams = buildLuckyTeams(settings);
+  // وضع شات TikTok = بث + اسم حساب مضبوط: التشكيلة تُبنى من المنضمين
+  // من الشات فقط (بلا وهميين). اللعب المباشر ورمز الغرفة بلا TikTok.
+  const chatEntry =
+    mode === 'stream' && (settings.tiktokUsername ?? '') !== '';
+  const teams = buildLuckyTeams(settings, added, chatEntry);
   const first = aliveMains(teams[0])[0];
+  const totalMains =
+    aliveMains(teams[0]).length + aliveMains(teams[1]).length;
   return {
     roomCode,
     mode,
     settings,
+    chatEntry,
+    chatStatus: chatEntry ? 'connecting' : 'off',
+    chatUsername: chatEntry ? settings.tiktokUsername : null,
     teams,
     turnTeam: 0,
     turnPlayerId: first?.id ?? null,
     lastPlayedByTeam: [null, null],
-    nextNumber: settings.mainPerTeam * 2 + 1,
+    nextNumber: totalMains + 1,
     phase: 'lobby',
     machine: null,
     reels: null,
@@ -264,11 +389,14 @@ export function createLuckyState(
     timeLeft: settings.pickSeconds,
     timeTotal: settings.pickSeconds,
     spinClock: 0,
+    revealClock: 0,
     round: 1,
     winner: null,
     eliminations: [0, 0],
     log: [],
     playerTeams: {},
+    addedPlayers: [...added],
+    customSeq: nextCustomSeq(added),
   };
 }
 
@@ -328,7 +456,14 @@ export type LuckyAction =
   | { type: 'next' }
   | { type: 'end' }
   | { type: 'update-settings'; settings: Partial<LuckySettings> }
-  | { type: 'set-team'; userId: string; team: 0 | 1 };
+  | { type: 'set-team'; userId: string; team: 0 | 1 }
+  /** مشاهد كتب كلمة الدخول في شات TikTok — انضمام تلقائي بالكامل.
+   *  يرسله الخادم فقط (من موجّه الشات)، لا من الواجهة ولا من الهوست.
+   *  في اللوبي: أساسي ثم احتياط حسب ترتيب الملء. بين الجولات
+   *  (reveal): احتياط فقط. في غيرهما يُتجاهل. */
+  | { type: 'chat-join'; tiktokId: string; name: string }
+  /** الخادم يحدّث حالة اتصال الشات — لا ترسلها الواجهة أبداً. */
+  | { type: 'set-chat'; status: LuckyChatStatus; username: string | null };
 
 function randomReels(): [number, number, number] {
   return [
@@ -368,6 +503,7 @@ function toReveal(
     outcome,
     pickRemaining: 0,
     pickerId: null,
+    revealClock: 0,
     log: pushLog(state, logLine),
   };
 }
@@ -490,6 +626,7 @@ function timeoutPicker(state: LuckyGameState): LuckyGameState {
   return {
     ...withPickerOut,
     phase: 'reveal',
+    revealClock: 0,
     log: pushLog(withPickerOut, logLine),
   };
 }
@@ -515,6 +652,7 @@ function advanceTurn(state: LuckyGameState): LuckyGameState {
     timeLeft: state.settings.pickSeconds,
     timeTotal: state.settings.pickSeconds,
     spinClock: 0,
+    revealClock: 0,
     round: state.round + 1,
   };
 }
@@ -526,8 +664,15 @@ export function luckyReducer(
   switch (action.type) {
     case 'start': {
       const settings = clampLuckySettings(action.settings ?? state.settings);
-      const fresh = createLuckyState(state.roomCode, action.mode, settings);
+      const fresh = createLuckyState(
+        state.roomCode,
+        action.mode,
+        settings,
+        state.addedPlayers,
+      );
       fresh.playerTeams = { ...state.playerTeams };
+      fresh.customSeq = state.customSeq;
+      fresh.log = state.log;
       return { ...fresh, phase: 'play' };
     }
 
@@ -543,6 +688,16 @@ export function luckyReducer(
         const timeLeft = state.timeLeft - action.dt;
         if (timeLeft > 0) return { ...state, timeLeft };
         return timeoutPicker({ ...state, timeLeft: 0 });
+      }
+      if (state.phase === 'reveal') {
+        // في وضع الشات: الدور التالي تلقائي بعد ثوانٍ معدودة — بلا
+        // ضغطة من الهوست. في وضع رمز الغرفة/المباشر يبقى زر «التالي».
+        if (!state.chatEntry) return state;
+        const revealClock = state.revealClock + action.dt;
+        if (revealClock < LUCKY_REVEAL_AUTO_SECONDS) {
+          return { ...state, revealClock };
+        }
+        return advanceTurn({ ...state, revealClock: 0 });
       }
       return state;
     }
@@ -603,6 +758,7 @@ export function luckyReducer(
         return {
           ...withPick,
           phase: 'reveal',
+          revealClock: 0,
           log: pushLog(withPick, logLine),
         };
       }
@@ -625,15 +781,21 @@ export function luckyReducer(
     }
 
     case 'update-settings': {
-      // قبل البدء: كل الإعدادات + إعادة بناء التشكيلة.
+      // قبل البدء: كل الإعدادات + إعادة بناء التشكيلة (والمضافون يبقون).
       // بين الجولات (reveal): الإعدادات الآمنة فقط — عدد اللاعبين ثابت.
       if (state.phase === 'lobby') {
         const settings = clampLuckySettings({
           ...state.settings,
           ...action.settings,
         });
-        const fresh = createLuckyState(state.roomCode, state.mode, settings);
+        const fresh = createLuckyState(
+          state.roomCode,
+          state.mode,
+          settings,
+          state.addedPlayers,
+        );
         fresh.playerTeams = { ...state.playerTeams };
+        fresh.customSeq = state.customSeq;
         fresh.log = state.log;
         return fresh;
       }
@@ -657,6 +819,12 @@ export function luckyReducer(
         if (action.settings.teamNames !== undefined) {
           safe.teamNames = action.settings.teamNames;
         }
+        if (action.settings.joinKeyword !== undefined) {
+          safe.joinKeyword = action.settings.joinKeyword;
+        }
+        if (action.settings.tiktokUsername !== undefined) {
+          safe.tiktokUsername = action.settings.tiktokUsername;
+        }
         const settings = clampLuckySettings({ ...state.settings, ...safe });
         const teams: [LuckyTeamState, LuckyTeamState] = [
           { ...state.teams[0], name: settings.teamNames[0] },
@@ -671,6 +839,88 @@ export function luckyReducer(
       return {
         ...state,
         playerTeams: { ...state.playerTeams, [action.userId]: action.team },
+      };
+    }
+
+    case 'chat-join': {
+      const tiktokId = (action.tiktokId ?? '').trim().toLowerCase();
+      const name = (action.name ?? '').trim().slice(0, 24);
+      if (!tiktokId || !name) return state;
+      // الانضمام التلقائي من الشات يعمل في وضع الشات فقط
+      if (!state.chatEntry) return state;
+      // دخول مكرر — نفس حساب TikTok منضم أصلاً
+      if (state.addedPlayers.some((a) => a.tiktokId === tiktokId)) {
+        return state;
+      }
+      // لا دخول إلا في اللوبي أو بين الجولات
+      if (state.phase !== 'lobby' && state.phase !== 'reveal') return state;
+      const count = (team: 0 | 1, role: 'main' | 'reserve'): number =>
+        state.addedPlayers.filter((a) => a.team === team && a.role === role)
+          .length;
+      let team: 0 | 1;
+      let role: 'main' | 'reserve';
+      // ترتيب الملء: أساسيو النار، ثم أساسيو البحر، ثم الاحتياط
+      if (state.phase === 'lobby') {
+        if (count(0, 'main') < state.settings.mainPerTeam) {
+          team = 0;
+          role = 'main';
+        } else if (count(1, 'main') < state.settings.mainPerTeam) {
+          team = 1;
+          role = 'main';
+        } else if (count(0, 'reserve') < state.settings.reservesPerTeam) {
+          team = 0;
+          role = 'reserve';
+        } else if (count(1, 'reserve') < state.settings.reservesPerTeam) {
+          team = 1;
+          role = 'reserve';
+        } else {
+          return state; // التشكيلة ممتلئة
+        }
+      } else {
+        // بين الجولات: احتياط فقط
+        if (count(0, 'reserve') < state.settings.reservesPerTeam) {
+          team = 0;
+          role = 'reserve';
+        } else if (count(1, 'reserve') < state.settings.reservesPerTeam) {
+          team = 1;
+          role = 'reserve';
+        } else {
+          return state;
+        }
+      }
+      const added: AddedLuckyPlayer = {
+        id: `c${state.customSeq}`,
+        name,
+        tiktokId,
+        team,
+        role,
+      };
+      const addedPlayers = [...state.addedPlayers, added];
+      const teams = buildLuckyTeams(state.settings, addedPlayers, state.chatEntry);
+      const totalMains =
+        aliveMains(teams[0]).length + aliveMains(teams[1]).length;
+      const next: LuckyGameState = {
+        ...state,
+        addedPlayers,
+        customSeq: state.customSeq + 1,
+        teams,
+        nextNumber: totalMains + 1,
+        log: pushLog(
+          state,
+          `انضم ${name} من شات TikTok إلى ${state.teams[team].name} (${role === 'main' ? 'أساسي' : 'احتياط'}).`,
+        ),
+      };
+      if (state.phase === 'lobby') {
+        next.turnPlayerId = aliveMains(teams[0])[0]?.id ?? null;
+      }
+      return next;
+    }
+
+    case 'set-chat': {
+      return {
+        ...state,
+        chatStatus: action.status,
+        chatUsername: action.username,
       };
     }
 

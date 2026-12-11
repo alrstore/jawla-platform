@@ -11,6 +11,7 @@ export const GAMES: GameInfo[] = [
     description:
       'فريق النار ضد فريق البحر: صورة مخفية وراء 12 مربعاً، كل كشف ينقّص النقاط، والتلميح ينقّص أكثر. غارة تسرق 40 نقطة ودرع يحمي منها — 10 جولات حماسية.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'ready',
     minPlayers: 2,
     maxPlayers: 40,
@@ -21,8 +22,9 @@ export const GAMES: GameInfo[] = [
     name: 'رقم الحظ',
     tagline: 'دولاب حظ بين فريقين — 7 تُقصي، ورقمان متشابهان يجيبان الاحتياط',
     description:
-      'فريقان من 4 لاعبين أساسيين + احتياط بصورهم وأسمائهم، ودولاب حظ في المنتصف. اللاعب يكتب 1 أو 2 أو 3 في الشات، والدولاب يدور: 7 تُقصي لاعباً، 77 لاعبين، 777 ثلاثة، ورقمان متشابهان يجيبان لاعباً من الاحتياط — ومن لا يختار في الوقت يُقصى هو نفسه.',
+      'الدخول من شات TikTok: المشاهد يكتب كلمة «حظ» (أو كلمة يحددها الستريمر) في الشات، وبينضم تلقائياً للفريق. فريقان من 4 لاعبين أساسيين + احتياط بصورهم وأسمائهم، ودولاب حظ في المنتصف. اللاعب يكتب 1 أو 2 أو 3 في الشات، والدولاب يدور تلقائياً: 7 تُقصي لاعباً، 77 لاعبين، 777 ثلاثة، ورقمان متشابهان يجيبان لاعباً من الاحتياط — ومن لا يختار في الوقت يُقصى هو نفسه.',
     kind: 'broadcast',
+    entryMode: 'tiktok-keyword',
     status: 'ready',
     minPlayers: 2,
     maxPlayers: 100,
@@ -35,6 +37,7 @@ export const GAMES: GameInfo[] = [
     description:
       'أسماء اللاعبين على عجلة دوّارة. من تقع عليه العجلة لا يُقصى — بل يختار لاعباً آخر ليُقصيه. آخر واحد باقٍ يفوز. حتى 40 لاعباً، مع تراجع وإعادة.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'ready',
     minPlayers: 3,
     maxPlayers: 40,
@@ -47,6 +50,7 @@ export const GAMES: GameInfo[] = [
     description:
       'لعبة أدوار اجتماعية في قرية ثلاثية الأبعاد: مواطنون ومافيا وطبيب ومحقق وحارس ومنتقم. نقاش وتصويت وليالٍ متوالية، حتى 20 لاعباً، والانضمام من الهاتف برمز من 4 أحرف.',
     kind: 'gathering',
+    entryMode: 'room-code',
     status: 'ready',
     minPlayers: 7,
     maxPlayers: 20,
@@ -59,6 +63,7 @@ export const GAMES: GameInfo[] = [
     description:
       'تُختار 6 فئات لفريقين، وكل صورة مخفية وراء 20 مربعاً. النقاط تنقص مع كل كشف أو تلميح، والدور يتناوب بين الفريقين، والفائز يُعلن بشاشة احتفال.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'ready',
     minPlayers: 2,
     maxPlayers: 40,
@@ -71,6 +76,7 @@ export const GAMES: GameInfo[] = [
     description:
       'لاعب واحد هو الحرباء ولا يعرف الكلمة السرية. الباقون يلمّحون دون أن يفضحوها، والفريق يكشف الحرباء قبل أن يهرّب — اختباء وتنكّر في 6 خرائط.',
     kind: 'gathering',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 4,
     maxPlayers: 40,
@@ -83,6 +89,7 @@ export const GAMES: GameInfo[] = [
     description:
       'فريقان، وقائد كل فريق يعطي تلميحاً من كلمة واحدة لربط عدة كلمات على اللوحة. من يكشف كل كلماته أولاً يفوز — والبطاقة السوداء تُخسر الفريق فوراً.',
     kind: 'gathering',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 4,
     maxPlayers: 40,
@@ -95,6 +102,7 @@ export const GAMES: GameInfo[] = [
     description:
       'مواجهة سرعة ثنائية في بلدة الغرب وقت الغروب: إشارة تظهر فجأة ومن يضغط أولاً يطلق النار. الأسرع يكسب الجولة، والأفضل من 5 جولات يفوز.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 64,
@@ -107,6 +115,7 @@ export const GAMES: GameInfo[] = [
     description:
       'تنين نائم فوق جبل ذهب. كل تكبيسة عملة ذهب، لكن التنين يستيقظ في أوقات عشوائية — ومن يكبّس وعينه مفتوحة يحترق ويخرج. صاحب أكثر ذهب يفوز.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 100,
@@ -119,6 +128,7 @@ export const GAMES: GameInfo[] = [
     description:
       'سباق سيارات بالأسئلة: إجابة صحيحة تسرّع سيارتك، وإجابة خاطئة تبطئها. تكبيس يزيد السرعة، وكل 50 تكبيسة نيترو — أول من يكمل اللفات يفوز.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 64,
@@ -131,6 +141,7 @@ export const GAMES: GameInfo[] = [
     description:
       'الجميع يتلقى نفس الكلمة ما عدا دخيل واحد يتلقى كلمة مختلفة. بالنقاش والتصويت يكشف الفريق الدخيل قبل أن يكمل مهمته — غرفة تحقيق وخيط أحمر.',
     kind: 'gathering',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 5,
     maxPlayers: 40,
@@ -143,6 +154,7 @@ export const GAMES: GameInfo[] = [
     description:
       'الغوص لالتقاط اللآلئ: كل غوصة مخاطرة — لؤلؤة قيّمة أو سمكة قرش. أعمق يعني أغلى، لكن الأكسجين يقل والصعود أطول. من يجمع أكبر قيمة قبل انتهاء الوقت يفوز.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 40,
@@ -155,6 +167,7 @@ export const GAMES: GameInfo[] = [
     description:
       'جدار من 20 بطاقة، وبينها 5 مجموعات مخفية في كل منها 4 كلمات يجمعها رابط واحد. أول من يكتب المجموعة الصحيحة يأخذها — الأولى 5 نقاط ثم 4 ثم 3 ثم 2 ثم 1.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 1,
     maxPlayers: 40,
@@ -167,6 +180,7 @@ export const GAMES: GameInfo[] = [
     description:
       'لعبة X/O الكلاسيكية بفرق: كل فريق يضع علامته بالتناوب. أول من يكمل صفاً أو عموداً أو قطراً يفوز بالجولة، والأفضل من 3 جولات يفوز.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 40,
@@ -179,6 +193,7 @@ export const GAMES: GameInfo[] = [
     description:
       'كل لاعب يلعب دوره وحده أمام ماكينة: يكتب «لف» فيأخذ رقماً من 1 إلى 6 يُضاف لنقاط دوره، و«توقف» ليحفظها في رصيده. رقم 1 يضيّع نقاط الدور فقط.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 50,
@@ -191,6 +206,7 @@ export const GAMES: GameInfo[] = [
     description:
       'لعبة لوح بين فريقين حتى 4 فرق مع قائد لكل فريق. التحرك برقم حظ، ومهام صغيرة على اللوح، وكل جولة تنتهي بلعبة قصيرة بين الفرق تتبادل فيها النقاط.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 4,
     maxPlayers: 40,
@@ -203,6 +219,7 @@ export const GAMES: GameInfo[] = [
     description:
       'تقدّم عبر الجسر باختيارات متتالية: نمط الحظ أو نمط الأسئلة العامة. من يصل إلى آخر الجسر يفوز — كل اختيار قد يكون الأخير.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 50,
@@ -215,6 +232,7 @@ export const GAMES: GameInfo[] = [
     description:
       'فريقان بأسماء وكلمات انضمام: نمط التكبيس والدعم أو نمط السرعة والتحدي. الفريق الذي يسحب الحبل لعنده يفوز.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 4,
     maxPlayers: 100,
@@ -227,6 +245,7 @@ export const GAMES: GameInfo[] = [
     description:
       'ذاكرة وصور: اللاعبون يبحثون عن الصور المتطابقة. نمط الأدوار أو أسرع لاعب — من يجد أكثر أزواج متطابقة يفوز.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 40,
@@ -239,6 +258,7 @@ export const GAMES: GameInfo[] = [
     description:
       'حركة بأوامر الشات داخل متاهة للوصول إلى الكأس. اختر حجم الخريطة وسرعة الحركة وعدد الفائزين — أول من يصل يفوز.',
     kind: 'broadcast',
+    entryMode: 'room-code',
     status: 'soon',
     minPlayers: 2,
     maxPlayers: 50,

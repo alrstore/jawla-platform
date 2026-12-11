@@ -8,4 +8,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   /** قاعدة البيانات — تُفعّل في مرحلة لاحقة (PostgreSQL). */
   databaseUrl: process.env.DATABASE_URL ?? '',
+  /** شات رقم الحظ محاكى بدل TikTok الحقيقي — للاختبار والتطوير
+   *  فقط (LUCKY_CHAT_SIMULATED=1). في الإنتاج يبقى مطفياً. */
+  luckyChatSimulated: process.env.LUCKY_CHAT_SIMULATED === '1',
 };

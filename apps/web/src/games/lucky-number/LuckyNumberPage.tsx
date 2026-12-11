@@ -9,6 +9,7 @@ import GameArt from '../../components/game/GameArt';
 import {
   StreamerSettingsPanel,
 } from '../../components/game/StreamerSettingsPanel';
+import { luckySettingsFields } from './LuckyNumberGame';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 
@@ -55,6 +56,11 @@ export default function LuckyNumberPage() {
         <span className="rounded-full bg-brand-mint px-3 py-1 text-xs font-black text-brand-night">
           جاهزة
         </span>
+        {game.entryMode === 'tiktok-keyword' && (
+          <span className="rounded-full bg-brand-gold/20 px-3 py-1 text-xs font-black text-brand-gold">
+            الدخول: كلمة من شات TikTok
+          </span>
+        )}
         <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-black text-muted">
           ألعاب بث
         </span>
@@ -87,20 +93,26 @@ export default function LuckyNumberPage() {
         <h2 className="font-display text-lg font-black">كيف تلعب؟</h2>
         <ol className="mt-3 space-y-2 text-sm leading-8 text-muted">
           <li>
-            <b className="text-white">1 — اختر ماكينة:</b> اللاعب صاحب الدور يكتب
-            1 أو 2 أو 3 في الشات، والدولاب بيدور قدامه.
+            <b className="text-white">1 — الدخول من الشات تلقائياً:</b> المشاهد
+            يكتب كلمة «{settings.joinKeyword}» (أو كلمة يحددها الستريمر) في
+            شات TikTok — وبينضم لحاله للفريق، أساسي ثم احتياط حسب ترتيب
+            الدخول. بلا أي ضغطة من الهوست.
           </li>
           <li>
-            <b className="text-white">2 — السبعات تُقصي:</b> 7 تُقصي لاعباً واحداً
+            <b className="text-white">2 — اختر ماكينة:</b> اللاعب صاحب الدور يكتب
+            1 أو 2 أو 3 في الشات، والدولاب بيدور تلقائياً قدامه.
+          </li>
+          <li>
+            <b className="text-white">3 — السبعات تُقصي:</b> 7 تُقصي لاعباً واحداً
             من الفريق الخصم، 77 لاعبين، 777 ثلاثة — والمُقصي يختار من يُقصي
             برقم اللاعب من الشات.
           </li>
           <li>
-            <b className="text-white">3 — الزوج يجيب الاحتياط:</b> أي رقمان
+            <b className="text-white">4 — الزوج يجيب الاحتياط:</b> أي رقمان
             متشابهان (مثل 55) يدخّلان لاعباً من الاحتياط للفريق.
           </li>
           <li>
-            <b className="text-white">4 — الوقت عدوّك:</b> إذا انتهى موقّت الاختيار
+            <b className="text-white">5 — الوقت عدوّك:</b> إذا انتهى موقّت الاختيار
             بدون اختيار، المُقصي نفسه يخرج من اللعبة. الفائز هو الفريق اللي
             بيقصي كل أساسيي الخصم.
           </li>
@@ -109,85 +121,7 @@ export default function LuckyNumberPage() {
 
       <Card className="mt-6">
         <StreamerSettingsPanel
-          fields={[
-            {
-              key: 'team0',
-              label: 'اسم الفريق الأول',
-              kind: 'text',
-              value: settings.teamNames[0],
-              onChange: (v) =>
-                patch({ teamNames: [String(v), settings.teamNames[1]] }),
-            },
-            {
-              key: 'team1',
-              label: 'اسم الفريق الثاني',
-              kind: 'text',
-              value: settings.teamNames[1],
-              onChange: (v) =>
-                patch({ teamNames: [settings.teamNames[0], String(v)] }),
-            },
-            {
-              key: 'pickSeconds',
-              label: 'موقّت اختيار الإقصاء (ثانية)',
-              kind: 'number',
-              value: settings.pickSeconds,
-              min: 5,
-              max: 120,
-              onChange: (v) => patch({ pickSeconds: v as number }),
-            },
-            {
-              key: 'mainPerTeam',
-              label: 'لاعبون أساسيون لكل فريق',
-              kind: 'number',
-              value: settings.mainPerTeam,
-              min: 2,
-              max: 8,
-              onChange: (v) => patch({ mainPerTeam: v as number }),
-            },
-            {
-              key: 'reservesPerTeam',
-              label: 'لاعبون احتياط لكل فريق',
-              kind: 'number',
-              value: settings.reservesPerTeam,
-              min: 0,
-              max: 4,
-              onChange: (v) => patch({ reservesPerTeam: v as number }),
-            },
-            {
-              key: 'elimSeven',
-              label: 'كم لاعباً تُقصي 7',
-              kind: 'number',
-              value: settings.elimSeven,
-              min: 1,
-              max: 5,
-              onChange: (v) => patch({ elimSeven: v as number }),
-            },
-            {
-              key: 'elimDoubleSeven',
-              label: 'كم لاعباً تُقصي 77',
-              kind: 'number',
-              value: settings.elimDoubleSeven,
-              min: 1,
-              max: 5,
-              onChange: (v) => patch({ elimDoubleSeven: v as number }),
-            },
-            {
-              key: 'elimTripleSeven',
-              label: 'كم لاعباً تُقصي 777',
-              kind: 'number',
-              value: settings.elimTripleSeven,
-              min: 1,
-              max: 5,
-              onChange: (v) => patch({ elimTripleSeven: v as number }),
-            },
-            {
-              key: 'pairBringsReserve',
-              label: 'رقمان متشابهان يجيبان لاعباً من الاحتياط',
-              kind: 'toggle',
-              value: settings.pairBringsReserve,
-              onChange: (v) => patch({ pairBringsReserve: v as boolean }),
-            },
-          ]}
+          fields={luckySettingsFields(settings, patch, true)}
           note="إعداداتك بتتطبق على اللعبة — في وضع البث بتقدر تعدّلها قبل البدء وبين الجولات."
         />
 
@@ -202,9 +136,9 @@ export default function LuckyNumberPage() {
                 : 'border-surface bg-brand-night text-muted hover:text-white'
             }`}
           >
-            وضع البث — المضيف يحكّم
+            وضع البث — تلقائي من شات TikTok
             <span className="block text-xs font-bold text-muted">
-              اللاعبون يكتبون في الشات، والهوست يضغط الأرقام
+              اللاعبون يكتبون في الشات، واللعبة بتشتغل لحالها — بلا ضغطات من الهوست
             </span>
           </button>
           <button

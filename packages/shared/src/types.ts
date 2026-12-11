@@ -3,6 +3,14 @@
 export type GameStatus = 'ready' | 'soon';
 export type GameKind = 'broadcast' | 'gathering' | 'both';
 export type RoomStatus = 'lobby' | 'playing' | 'finished';
+
+/** طريقة دخول المتابعين للعبة — قاعدة المنصة:
+ *  mode 1 «room-code»: دخول بدون تسجيل بالمنصة — برابط الغرفة أو رمزها،
+ *  بالاسم فقط، بدون حساب. mode 2 «tiktok-keyword»: دخول عن طريق
+ *  شات TikTok — المشاهد يكتب كلمة يحددها الستريمر، والهوست يضيفه
+ *  للتشكيلة. رقم الحظ لعبة شات (mode 2)، وباقي الألعاب الجاهزة mode 1
+ *  حتى يقرر الستريمر غير ذلك لكل لعبة. */
+export type GameEntryMode = 'room-code' | 'tiktok-keyword';
 export type UserRole = 'streamer' | 'player' | 'admin';
 export type PlanId = 'free' | 'basic' | 'full';
 
@@ -17,6 +25,8 @@ export interface GameInfo {
   description: string;
   /** نوع اللعبة: بث / تجمعات / كلاهما */
   kind: GameKind;
+  /** طريقة دخول المتابعين: رمز غرفة أو كلمة من شات TikTok */
+  entryMode: GameEntryMode;
   /** جاهزة أم قريباً */
   status: GameStatus;
   /** أقل عدد لاعبين */
