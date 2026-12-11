@@ -12,4 +12,8 @@ export const SOCKET_EVENTS = {
   battleState: 'battle:state',
   battleError: 'battle:error',
   battleAnswerResult: 'battle:answer-result',
+  luckyStart: 'lucky:start',
+  luckyAction: 'lucky:action',
+  luckyState: 'lucky:state',
+  luckyError: 'lucky:error',
 } as const;

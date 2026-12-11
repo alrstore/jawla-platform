@@ -3,6 +3,7 @@
 import { useParams } from 'react-router-dom';
 import { getGame } from '@jawla/shared';
 import BattlePicturesRoom from '../../games/battle-pictures/BattlePicturesRoom';
+import LuckyNumberRoom from '../../games/lucky-number/LuckyNumberRoom';
 import Card from '../../components/ui/Card';
 import { useRoom } from '../../hooks/useSocket';
 import { getSession } from '../../store/auth';
@@ -14,6 +15,11 @@ export default function Room() {
   // معركة الصور لها شاشة لعب كاملة — تُعرض بدل الغرفة العامة
   if (slug === 'battle-pictures' && code) {
     return <BattlePicturesRoom code={code} />;
+  }
+
+  // رقم الحظ لها شاشة لعب كاملة — تُعرض بدل الغرفة العامة
+  if (slug === 'lucky-number' && code) {
+    return <LuckyNumberRoom code={code} />;
   }
 
   return <GenericRoom slug={slug} code={code} game={game} />;

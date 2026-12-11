@@ -1,22 +1,167 @@
 /** شاشة لعبة معركة الصور — لوحة النقاط + الصورة المخفية + لوحة التحكم.
  *  تعمل بوضعين بنفس الواجهة: غرفة بث (هوست + لاعبون عبر Socket.IO)
  *  ولعب مباشر (محلي بدون غرفة). هوية جولة فقط. */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BATTLE_RAID_POINTS,
+  DEFAULT_BATTLE_SETTINGS,
   battleWinner,
   battleWorth,
   getBattlePicture,
 } from '@jawla/shared';
-import type { BattleGameState, BattleTeamState } from '@jawla/shared';
+import type {
+  BattleGameState,
+  BattleSettings,
+  BattleTeamState,
+} from '@jawla/shared';
 import type { BattleController } from './logic';
 import { PictureScene } from './pictures';
+import {
+  StreamerSettingsPanel,
+  StreamerSettingsSummary,
+} from '../../components/game/StreamerSettingsPanel';
+import type { SettingsField } from '../../components/game/StreamerSettingsPanel';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 
 const FIRE = '#FF5A5F';
 const SEA = '#00B7FF';
+
+/* ---------------- حقول إعدادات الستريمر ---------------- */
+
+function battleFields(
+  settings: BattleSettings,
+  patch: (p: Partial<BattleSettings>) => void,
+  lockRounds = false,
+): SettingsField[] {
+  return [
+    {
+      key: 'rounds',
+      label: 'عدد الجولات',
+      kind: 'number',
+      value: settings.rounds,
+      min: 1,
+      max: 20,
+      hint: 'قبل البدء فقط',
+      disabled: lockRounds,
+      onChange: (v) => patch({ rounds: v as number }),
+    },
+    {
+      key: 'roundSeconds',
+      label: 'ثواني الجولة',
+      kind: 'number',
+      value: settings.roundSeconds,
+      min: 10,
+      max: 120,
+      onChange: (v) => patch({ roundSeconds: v as number }),
+    },
+    {
+      key: 'stealSeconds',
+      label: 'ثواني فرصة السرقة',
+      kind: 'number',
+      value: settings.stealSeconds,
+      min: 5,
+      max: 60,
+      onChange: (v) => patch({ stealSeconds: v as number }),
+    },
+    {
+      key: 'basePoints',
+      label: 'قيمة الصورة بالبداية',
+      kind: 'number',
+      value: settings.basePoints,
+      min: 10,
+      max: 500,
+      step: 5,
+      onChange: (v) => patch({ basePoints: v as number }),
+    },
+    {
+      key: 'revealPenalty',
+      label: 'كم نقطة ينقص كل مربع مكشوف',
+      kind: 'number',
+      value: settings.revealPenalty,
+      min: 0,
+      max: 50,
+      onChange: (v) => patch({ revealPenalty: v as number }),
+    },
+    {
+      key: 'hintPenalty',
+      label: 'كم نقطة ينقص كل تلميح',
+      kind: 'number',
+      value: settings.hintPenalty,
+      min: 0,
+      max: 100,
+      step: 5,
+      onChange: (v) => patch({ hintPenalty: v as number }),
+    },
+    {
+      key: 'minPoints',
+      label: 'أقل قيمة للصورة',
+      kind: 'number',
+      value: settings.minPoints,
+      min: 0,
+      max: 100,
+      step: 5,
+      onChange: (v) => patch({ minPoints: v as number }),
+    },
+    {
+      key: 'raidPoints',
+      label: 'كم نقطة تسرق الغارة',
+      kind: 'number',
+      value: settings.raidPoints,
+      min: 0,
+      max: 200,
+      step: 5,
+      onChange: (v) => patch({ raidPoints: v as number }),
+    },
+    {
+      key: 'startShields',
+      label: 'دروع البداية لكل فريق',
+      kind: 'number',
+      value: settings.startShields,
+      min: 0,
+      max: 5,
+      onChange: (v) => patch({ startShields: v as number }),
+    },
+    {
+      key: 'startRaids',
+      label: 'غارات البداية لكل فريق',
+      kind: 'number',
+      value: settings.startRaids,
+      min: 0,
+      max: 5,
+      onChange: (v) => patch({ startRaids: v as number }),
+    },
+    {
+      key: 'streakForShield',
+      label: 'إجابات متتالية تكسب درعاً',
+      kind: 'number',
+      value: settings.streakForShield,
+      min: 2,
+      max: 10,
+      onChange: (v) => patch({ streakForShield: v as number }),
+    },
+    {
+      key: 'stealHalf',
+      label: 'السرقة بنصف النقاط',
+      kind: 'toggle',
+      value: settings.stealHalf,
+      hint: 'إذا طُفيت، السرقة بالقيمة الكاملة',
+      onChange: (v) => patch({ stealHalf: v as boolean }),
+    },
+  ];
+}
+
+function battleSummaryItems(
+  settings: BattleSettings,
+): { label: string; value: string }[] {
+  return [
+    { label: 'الجولات', value: `${settings.rounds}` },
+    { label: 'الجولة', value: `${settings.roundSeconds} ث` },
+    { label: 'الغارة', value: `${settings.raidPoints}` },
+    { label: 'التلميح', value: `−${settings.hintPenalty}` },
+    { label: 'قيمة الصورة', value: `${settings.basePoints}` },
+  ];
+}
 
 function FlameIcon() {
   return (
@@ -188,7 +333,7 @@ function Tools({ controller }: { controller: BattleController }) {
           disabled={hintsLeft <= 0}
           className="rounded-xl bg-white/10 px-3 py-2.5 text-sm font-black transition hover:bg-white/15 disabled:opacity-40"
         >
-          تلميح (−15) · بقي {hintsLeft}
+          تلميح (−{state.settings.hintPenalty}) · بقي {hintsLeft}
         </button>
         <button
           type="button"
@@ -196,7 +341,7 @@ function Tools({ controller }: { controller: BattleController }) {
           disabled={state.revealed.length >= 11}
           className="rounded-xl bg-white/10 px-3 py-2.5 text-sm font-black transition hover:bg-white/15 disabled:opacity-40"
         >
-          اكشف مربعاً (−5)
+          اكشف مربعاً (−{state.settings.revealPenalty})
         </button>
         <button
           type="button"
@@ -307,6 +452,7 @@ function AnswerForm({
 
 function Panel({ controller }: { controller: BattleController }) {
   const { state, isHost, myTeam, sendAction } = controller;
+  const [showSettings, setShowSettings] = useState(false);
   if (!state) return null;
   const item = getBattlePicture(state.itemId);
   const winner = state.lastWinner;
@@ -315,7 +461,7 @@ function Panel({ controller }: { controller: BattleController }) {
     winner !== null &&
     opp !== null &&
     state.teams[winner].raids > 0 &&
-    state.teams[opp].score >= BATTLE_RAID_POINTS;
+    state.teams[opp].score >= state.settings.raidPoints;
   const isDirect = state.roomCode === null;
 
   if (state.phase === 'play' || state.phase === 'steal') {
@@ -328,7 +474,7 @@ function Panel({ controller }: { controller: BattleController }) {
           </h3>
           <p className="mt-1 text-sm leading-7 text-muted">
             {steal
-              ? 'محاولة واحدة خلال 15 ثانية بنصف النقاط.'
+              ? `محاولة واحدة خلال ${state.settings.stealSeconds} ثانية ${state.settings.stealHalf ? 'بنصف النقاط' : 'بالقيمة الكاملة'}.`
               : 'اكتبوا الإجابة. عندكم محاولتان — بعدها الفرصة بتنتقل للفريق الثاني.'}
           </p>
           <div className="mt-4">
@@ -356,7 +502,7 @@ function Panel({ controller }: { controller: BattleController }) {
           </h3>
           <p className="mt-1 text-sm leading-7 text-muted">
             {steal
-              ? `انتهى دور الفريق الأول. إذا عرفها ${state.teams[state.turn].name} من الشات خلال 15 ثانية بياخد نصف النقاط.`
+              ? `انتهى دور الفريق الأول. إذا عرفها ${state.teams[state.turn].name} من الشات خلال ${state.settings.stealSeconds} ثانية بياخد ${state.settings.stealHalf ? 'نصف النقاط' : 'النقاط الكاملة'}.`
               : `المشاهدون يكتبون الإجابة في الشات. اضغط زر الفريق صاحب أول إجابة صحيحة — الدور الأساسي على ${state.teams[state.turn].name}، لكن أي فريق يسبق بياخد النقاط.`}
           </p>
           <div className="mt-4 grid grid-cols-2 gap-2">
@@ -464,7 +610,7 @@ function Panel({ controller }: { controller: BattleController }) {
               onClick={() => sendAction({ type: 'raid' })}
               className="w-full rounded-xl bg-brand-gold px-4 py-3.5 font-display font-black text-brand-night transition hover:opacity-90"
             >
-              غارة! اسرقوا 40 نقطة من {state.teams[opp].name}
+              غارة! اسرقوا {state.settings.raidPoints} نقطة من {state.teams[opp].name}
             </button>
             <button
               type="button"
@@ -479,7 +625,7 @@ function Panel({ controller }: { controller: BattleController }) {
             <p className="text-sm leading-7 text-muted">
               {winner !== null && state.teams[winner].raids <= 0
                 ? 'ما ضل عندكم غارات.'
-                : 'نقاط الخصم أقل من 40، فما في غارة هالمرة.'}
+                : `نقاط الخصم أقل من ${state.settings.raidPoints}، فما في غارة هالمرة.`}
             </p>
             <button
               type="button"
@@ -514,7 +660,7 @@ function Panel({ controller }: { controller: BattleController }) {
         </h3>
         <p className="mt-1 text-sm leading-7 text-muted">
           {opp !== null
-            ? `عندهم ${state.teams[opp].shields} درع. بيستخدموا درعاً ليصدّوا الغارة، ولا بيقبلوا خسارة 40 نقطة؟`
+            ? `عندهم ${state.teams[opp].shields} درع. بيستخدموا درعاً ليصدّوا الغارة، ولا بيقبلوا خسارة ${state.settings.raidPoints} نقطة؟`
             : ''}
         </p>
         <div className="mt-4 space-y-2">
@@ -530,7 +676,7 @@ function Panel({ controller }: { controller: BattleController }) {
             onClick={() => sendAction({ type: 'raid-accept' })}
             className="w-full rounded-xl bg-white/10 px-4 py-3 font-black transition hover:bg-white/15"
           >
-            قبول الغارة (−40)
+            قبول الغارة (−{state.settings.raidPoints})
           </button>
         </div>
       </div>
@@ -567,6 +713,25 @@ function Panel({ controller }: { controller: BattleController }) {
         >
           {last ? 'النتيجة النهائية' : 'الجولة التالية'}
         </button>
+        <button
+          type="button"
+          onClick={() => setShowSettings((v) => !v)}
+          className="mt-2 w-full rounded-xl bg-white/10 px-4 py-3 font-black transition hover:bg-white/15"
+        >
+          {showSettings ? 'إخفاء إعدادات الستريمر' : 'إعدادات الستريمر (بين الجولات)'}
+        </button>
+        {showSettings && (
+          <div className="mt-4 rounded-xl border border-surface bg-brand-night px-4 py-3">
+            <StreamerSettingsPanel
+              fields={battleFields(
+                state.settings,
+                (p) => sendAction({ type: 'update-settings', settings: p }),
+                true,
+              )}
+              note="عدد الجولات ثابت بعد البدء — باقي الإعدادات تُطبَّق من الجولة التالية."
+            />
+          </div>
+        )}
       </div>
     );
   }
@@ -608,15 +773,27 @@ function LobbyView({
   const { state, room, isHost, myTeam, sendAction, setTeam } = controller;
   const [name0, setName0] = useState(state?.teams[0].name ?? 'فريق النار');
   const [name1, setName1] = useState(state?.teams[1].name ?? 'فريق البحر');
+  const [settings, setSettings] = useState<BattleSettings>(
+    state?.settings ?? DEFAULT_BATTLE_SETTINGS,
+  );
   const isDirect = state?.roomCode === null;
+
+  useEffect(() => {
+    if (state?.phase === 'lobby' && state.settings) {
+      setSettings(state.settings);
+      setName0(state.teams[0].name);
+      setName1(state.teams[1].name);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.settings]);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
       <h1 className="font-display text-3xl font-black">معركة الصور</h1>
       <p className="mt-2 leading-8 text-muted">
         صورة مخفية ورا مربعات بتنكشف شوي شوي. الفريق اللي بيخمّنها أسرع بياخد نقاط
-        أكثر — وبعدها بيقرر: يثبّت نقاطه ولا يغزو الفريق الثاني. 10 جولات، 45 ثانية
-        للجولة.
+        أكثر — وبعدها بيقرر: يثبّت نقاطه ولا يغزو الفريق الثاني. {settings.rounds}{' '}
+        جولات، {settings.roundSeconds} ثانية للجولة.
       </p>
 
       {room && (
@@ -658,6 +835,14 @@ function LobbyView({
               />
             </div>
           </div>
+          <div className="mt-6 border-t border-surface pt-5">
+            <StreamerSettingsPanel
+              fields={battleFields(settings, (p) =>
+                setSettings((s) => ({ ...s, ...p })),
+              )}
+              note="إعدادات اللعبة — اختر ما يناسب بثك قبل البدء."
+            />
+          </div>
           <Button
             className="mt-6 w-full py-3.5 text-base"
             onClick={() =>
@@ -668,6 +853,7 @@ function LobbyView({
                   name0.trim() || 'فريق النار',
                   name1.trim() || 'فريق البحر',
                 ],
+                settings,
               })
             }
           >
@@ -708,6 +894,11 @@ function LobbyView({
             <p className="mt-3 text-center text-sm font-black text-brand-mint">
               أنت مع {state?.teams[myTeam].name}
             </p>
+          )}
+          {state && (
+            <div className="mt-4">
+              <StreamerSettingsSummary items={battleSummaryItems(state.settings)} />
+            </div>
           )}
         </Card>
       )}
@@ -820,6 +1011,7 @@ function WinnerView({
               type: 'start',
               mode: state.mode,
               teamNames: [state.teams[0].name, state.teams[1].name],
+              settings: state.settings,
             })
           }
         >

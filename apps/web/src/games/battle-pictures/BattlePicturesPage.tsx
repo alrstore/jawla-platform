@@ -3,7 +3,7 @@
  *  محلياً بدون غرفة. */
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getGame } from '@jawla/shared';
+import { DEFAULT_BATTLE_SETTINGS, getGame } from '@jawla/shared';
 import GameArt from '../../components/game/GameArt';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
@@ -60,15 +60,21 @@ export default function BattlePicturesPage() {
 
       <div className="mt-6 grid max-w-lg grid-cols-3 gap-3 text-center">
         <Card>
-          <div className="font-latin text-2xl font-black text-brand-blue2" dir="ltr">10</div>
+          <div className="font-latin text-2xl font-black text-brand-blue2" dir="ltr">
+            {DEFAULT_BATTLE_SETTINGS.rounds}
+          </div>
           <div className="text-xs text-muted">جولات</div>
         </Card>
         <Card>
-          <div className="font-latin text-2xl font-black text-brand-blue2" dir="ltr">45s</div>
+          <div className="font-latin text-2xl font-black text-brand-blue2" dir="ltr">
+            {DEFAULT_BATTLE_SETTINGS.roundSeconds}s
+          </div>
           <div className="text-xs text-muted">ثانية للجولة</div>
         </Card>
         <Card>
-          <div className="font-latin text-2xl font-black text-brand-blue2" dir="ltr">40</div>
+          <div className="font-latin text-2xl font-black text-brand-blue2" dir="ltr">
+            {DEFAULT_BATTLE_SETTINGS.raidPoints}
+          </div>
           <div className="text-xs text-muted">نقطة تسرقها الغارة</div>
         </Card>
       </div>
@@ -78,16 +84,23 @@ export default function BattlePicturesPage() {
         <ol className="mt-3 space-y-2 text-sm leading-8 text-muted">
           <li>
             <b className="text-white">1 — خمّن بسرعة:</b> كل مربع بينكشف بينقص من
-            نقاط الصورة. الإجابة المبكرة تساوي أكثر (100 نقطة بالبداية، −5 لكل
-            مربع، −15 لكل تلميح).
+            نقاط الصورة. الإجابة المبكرة تساوي أكثر (
+            {DEFAULT_BATTLE_SETTINGS.basePoints} نقطة بالبداية، −
+            {DEFAULT_BATTLE_SETTINGS.revealPenalty} لكل مربع، −
+            {DEFAULT_BATTLE_SETTINGS.hintPenalty} لكل تلميح).
           </li>
           <li>
             <b className="text-white">2 — اغزُ أو ثبّت:</b> بعد الإجابة الصحيحة،
-            غارة تسرق 40 نقطة من الخصم — إلا إذا صدّها بالدرع.
+            غارة تسرق {DEFAULT_BATTLE_SETTINGS.raidPoints} نقطة من الخصم — إلا
+            إذا صدّها بالدرع.
           </li>
           <li>
-            <b className="text-white">3 — اكسب دروعاً:</b> كل فريق يبدأ بدرع واحد،
-            وثلاث إجابات صحيحة متتالية تكسبه درعاً إضافياً.
+            <b className="text-white">3 — اكسب دروعاً:</b> كل فريق يبدأ بـ
+            {DEFAULT_BATTLE_SETTINGS.startShields === 1
+              ? 'درع واحد'
+              : `${DEFAULT_BATTLE_SETTINGS.startShields} دروع`}
+            ، و{DEFAULT_BATTLE_SETTINGS.streakForShield} إجابات صحيحة متتالية
+            تكسبه درعاً إضافياً.
           </li>
         </ol>
       </Card>

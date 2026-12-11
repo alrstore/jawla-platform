@@ -16,6 +16,8 @@ import Faq from '../pages/public/Faq';
 import GamePlaceholder from '../pages/public/GamePlaceholder';
 import BattlePicturesPage from '../games/battle-pictures/BattlePicturesPage';
 import DirectPlay from '../games/battle-pictures/DirectPlay';
+import LuckyNumberPage from '../games/lucky-number/LuckyNumberPage';
+import LuckyDirectPlay from '../games/lucky-number/DirectPlay';
 import Dashboard from '../pages/dashboard/Dashboard';
 import Launch from '../pages/game/Launch';
 import Room from '../pages/game/Room';
@@ -48,6 +50,8 @@ export const router = createBrowserRouter([
       { path: 'faq', element: <Faq /> },
       { path: 'games/battle-pictures', element: <BattlePicturesPage /> },
       { path: 'games/battle-pictures/play', element: <DirectPlay /> },
+      { path: 'games/lucky-number', element: <LuckyNumberPage /> },
+      { path: 'games/lucky-number/play', element: <LuckyDirectPlay /> },
       { path: 'games/:slug', element: <GamePlaceholder /> },
       { path: 'games/launch', element: <RequireAuth><Launch /></RequireAuth> },
       { path: 'games/:slug/room/:code', element: <Room /> },

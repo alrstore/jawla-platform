@@ -7,6 +7,7 @@ import {
   battleAnswerMatches,
   battleReducer,
   buildBattleDeck,
+  clampBattleSettings,
   createBattleState,
   getBattlePicture,
 } from '@jawla/shared';
@@ -14,6 +15,7 @@ import type {
   BattleAction,
   BattleGameState,
   BattleMode,
+  BattleSettings,
   Room,
 } from '@jawla/shared';
 import { getRoom } from '../socket/rooms';
@@ -71,7 +73,12 @@ function fail(socket: Socket, message: string): void {
 export function handleBattleStart(
   io: Server,
   socket: Socket,
-  payload: { code: string; mode: BattleMode; teamNames: [string, string] },
+  payload: {
+    code: string;
+    mode: BattleMode;
+    teamNames: [string, string];
+    settings?: Partial<BattleSettings>;
+  },
 ): void {
   const room = getRoom(payload.code);
   if (!room) return fail(socket, 'الغرفة غير موجودة');
@@ -83,13 +90,15 @@ export function handleBattleStart(
     payload.teamNames?.[0]?.trim() || 'فريق النار',
     payload.teamNames?.[1]?.trim() || 'فريق البحر',
   ];
-  const deck = buildBattleDeck();
-  let state = createBattleState(room.code, payload.mode, names, deck);
+  const settings = clampBattleSettings(payload.settings ?? {});
+  const deck = buildBattleDeck(settings.rounds);
+  let state = createBattleState(room.code, payload.mode, names, deck, settings);
   state = battleReducer(state, {
     type: 'start',
     mode: payload.mode,
     teamNames: names,
     deck,
+    settings,
   });
   state.playerTeams = { ...(games.get(room.code)?.playerTeams ?? {}) };
   games.set(room.code, state);
@@ -120,6 +129,11 @@ export function handleBattleAction(
     return;
   }
   if (!isHost(socket, room)) return fail(socket, 'فقط الهوست يتحكم باللعبة');
+  if (payload.action.type === 'update-settings') {
+    if (game.phase !== 'lobby' && game.phase !== 'reveal') {
+      return fail(socket, 'الإعدادات تُعدَّل قبل البدء أو بين الجولات فقط');
+    }
+  }
   const next = battleReducer(game, payload.action);
   games.set(room.code, next);
   if (next.phase === 'play' || next.phase === 'steal') {

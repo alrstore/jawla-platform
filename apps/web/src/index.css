@@ -56,6 +56,21 @@ h4,
   }
 }
 
+/* قصاصات احتفال رقم الحظ */
+.ln-confetti-piece {
+  position: absolute;
+  top: -16px;
+  width: 10px;
+  height: 16px;
+  border-radius: 2px;
+  animation: ln-fall linear forwards;
+}
+@keyframes ln-fall {
+  to {
+    transform: translateY(110vh) rotate(720deg);
+  }
+}
+
 /* شريط تمرير داكن متناسق */
 ::-webkit-scrollbar {
   width: 10px;

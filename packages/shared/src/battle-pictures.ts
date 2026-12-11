@@ -40,6 +40,8 @@ export interface BattleGameState {
   /** رمز الغرفة — null في اللعب المباشر بدون غرفة */
   roomCode: string | null;
   mode: BattleMode;
+  /** إعدادات الستريمر لهذه المباراة */
+  settings: BattleSettings;
   teams: [BattleTeamState, BattleTeamState];
   /** معرّفات الصور لهذه المباراة (10 من أصل 18) */
   deck: string[];
@@ -86,6 +88,80 @@ export const BATTLE_START_SHIELDS = 1;
 export const BATTLE_START_RAIDS = 2;
 export const BATTLE_STREAK_FOR_SHIELD = 3;
 
+/* ---------------- إعدادات الستريمر ---------------- */
+
+/** إعدادات معركة الصور التي يختارها الستريمر — الافتراضي يساوي
+ *  السلوك الحالي تماماً، فلا يتغير شيء للعب القائم. */
+export interface BattleSettings {
+  /** عدد الجولات */
+  rounds: number;
+  /** ثواني الجولة */
+  roundSeconds: number;
+  /** ثواني فرصة السرقة */
+  stealSeconds: number;
+  /** قيمة الصورة بالبداية */
+  basePoints: number;
+  /** كم نقطة ينقص كل مربع مكشوف */
+  revealPenalty: number;
+  /** كم نقطة ينقص كل تلميح */
+  hintPenalty: number;
+  /** أقل قيمة للصورة */
+  minPoints: number;
+  /** كم نقطة تسرق الغارة */
+  raidPoints: number;
+  /** دروع البداية لكل فريق */
+  startShields: number;
+  /** غارات البداية لكل فريق */
+  startRaids: number;
+  /** إجابات متتالية تكسب درعاً */
+  streakForShield: number;
+  /** السرقة بنصف النقاط (إلا فبالقيمة الكاملة) */
+  stealHalf: boolean;
+}
+
+export const DEFAULT_BATTLE_SETTINGS: BattleSettings = {
+  rounds: BATTLE_ROUNDS,
+  roundSeconds: BATTLE_ROUND_SECONDS,
+  stealSeconds: BATTLE_STEAL_SECONDS,
+  basePoints: BATTLE_BASE_POINTS,
+  revealPenalty: BATTLE_REVEAL_PENALTY,
+  hintPenalty: BATTLE_HINT_PENALTY,
+  minPoints: BATTLE_MIN_POINTS,
+  raidPoints: BATTLE_RAID_POINTS,
+  startShields: BATTLE_START_SHIELDS,
+  startRaids: BATTLE_START_RAIDS,
+  streakForShield: BATTLE_STREAK_FOR_SHIELD,
+  stealHalf: true,
+};
+
+/** دمج إعدادات جزئية مع الافتراضي، مع تقييد القيم بنطاقات آمنة. */
+export function clampBattleSettings(
+  partial: Partial<BattleSettings>,
+): BattleSettings {
+  const d = DEFAULT_BATTLE_SETTINGS;
+  const n = (
+    v: number | undefined,
+    fallback: number,
+    min: number,
+    max: number,
+  ): number =>
+    Math.max(min, Math.min(max, Math.floor(Number.isFinite(v) ? (v as number) : fallback)));
+  return {
+    rounds: n(partial.rounds, d.rounds, 1, 20),
+    roundSeconds: n(partial.roundSeconds, d.roundSeconds, 10, 120),
+    stealSeconds: n(partial.stealSeconds, d.stealSeconds, 5, 60),
+    basePoints: n(partial.basePoints, d.basePoints, 10, 500),
+    revealPenalty: n(partial.revealPenalty, d.revealPenalty, 0, 50),
+    hintPenalty: n(partial.hintPenalty, d.hintPenalty, 0, 100),
+    minPoints: n(partial.minPoints, d.minPoints, 0, 100),
+    raidPoints: n(partial.raidPoints, d.raidPoints, 0, 200),
+    startShields: n(partial.startShields, d.startShields, 0, 5),
+    startRaids: n(partial.startRaids, d.startRaids, 0, 5),
+    streakForShield: n(partial.streakForShield, d.streakForShield, 2, 10),
+    stealHalf: partial.stealHalf ?? d.stealHalf,
+  };
+}
+
 /* ---------------- بنك الصور (18 صورة أصلية جديدة) ---------------- */
 
 export const BATTLE_PICTURE_BANK: BattlePictureItem[] = [
@@ -115,13 +191,16 @@ export function getBattlePicture(id: string | null | undefined): BattlePictureIt
 }
 
 /** 10 صور عشوائية من البنك لهذه المباراة. */
-export function buildBattleDeck(random: () => number = Math.random): string[] {
+export function buildBattleDeck(
+  count: number = BATTLE_ROUNDS,
+  random: () => number = Math.random,
+): string[] {
   const ids = BATTLE_PICTURE_BANK.map((p) => p.id);
   for (let i = ids.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
     [ids[i], ids[j]] = [ids[j], ids[i]];
   }
-  return ids.slice(0, BATTLE_ROUNDS);
+  return ids.slice(0, Math.max(1, Math.min(BATTLE_PICTURE_BANK.length, count)));
 }
 
 /* ---------------- مطابقة الإجابة ---------------- */
@@ -149,15 +228,18 @@ export function battleAnswerMatches(item: BattlePictureItem, text: string): bool
 
 /* ---------------- النقاط ---------------- */
 
-/** قيمة الصورة الآن: 100 − 5 لكل مربع مكشوف − 15 لكل تلميح، بحد أدنى 20.
- *  في مرحلة السرقة تُحسب نصف القيمة. */
+/** قيمة الصورة الآن: القيمة الابتدائية − خصم الكشف لكل مربع مكشوف
+ *  − خصم التلميح لكل تلميح، بحد أدنى لقيمة الصورة.
+ *  في مرحلة السرقة تُحسب نصف القيمة (إن كان ذلك مفعّلاً بالإعدادات). */
 export function battleWorth(state: BattleGameState): number {
+  const s = state.settings;
   const base =
-    BATTLE_BASE_POINTS -
-    state.revealed.length * BATTLE_REVEAL_PENALTY -
-    state.hintsUsed * BATTLE_HINT_PENALTY;
-  const halved = state.phase === 'steal' ? Math.floor(base / 2) : base;
-  return Math.max(BATTLE_MIN_POINTS, halved);
+    s.basePoints -
+    state.revealed.length * s.revealPenalty -
+    state.hintsUsed * s.hintPenalty;
+  const halved =
+    state.phase === 'steal' && s.stealHalf ? Math.floor(base / 2) : base;
+  return Math.max(s.minPoints, halved);
 }
 
 /** الفائز بالنقاط (null عند التعادل أو قبل النهاية). */
@@ -169,7 +251,13 @@ export function battleWinner(state: BattleGameState): 0 | 1 | null {
 /* ---------------- آلة الحالات ---------------- */
 
 export type BattleAction =
-  | { type: 'start'; mode: BattleMode; teamNames: [string, string]; deck?: string[] }
+  | {
+      type: 'start';
+      mode: BattleMode;
+      teamNames: [string, string];
+      deck?: string[];
+      settings?: Partial<BattleSettings>;
+    }
   | { type: 'tick'; dt: number }
   | { type: 'reveal' }
   | { type: 'hint' }
@@ -184,16 +272,17 @@ export type BattleAction =
   | { type: 'pause' }
   | { type: 'resume' }
   | { type: 'end' }
+  | { type: 'update-settings'; settings: Partial<BattleSettings> }
   | { type: 'set-team'; userId: string; team: 0 | 1 };
 
 const ALL_TILES: number[] = Array.from({ length: BATTLE_TILES }, (_, i) => i);
 
-function freshTeam(name: string): BattleTeamState {
+function freshTeam(name: string, settings: BattleSettings): BattleTeamState {
   return {
     name,
     score: 0,
-    shields: BATTLE_START_SHIELDS,
-    raids: BATTLE_START_RAIDS,
+    shields: settings.startShields,
+    raids: settings.startRaids,
     streak: 0,
     correct: 0,
     bestStreak: 0,
@@ -206,11 +295,13 @@ export function createBattleState(
   mode: BattleMode,
   teamNames: [string, string],
   deck: string[] = buildBattleDeck(),
+  settings: BattleSettings = DEFAULT_BATTLE_SETTINGS,
 ): BattleGameState {
   return {
     roomCode,
     mode,
-    teams: [freshTeam(teamNames[0]), freshTeam(teamNames[1])],
+    settings,
+    teams: [freshTeam(teamNames[0], settings), freshTeam(teamNames[1], settings)],
     deck,
     round: 0,
     turn: 0,
@@ -219,8 +310,8 @@ export function createBattleState(
     revealed: [],
     hintsUsed: 0,
     attempts: 0,
-    timeLeft: BATTLE_ROUND_SECONDS,
-    timeTotal: BATTLE_ROUND_SECONDS,
+    timeLeft: settings.roundSeconds,
+    timeTotal: settings.roundSeconds,
     tileClock: 0,
     paused: false,
     lastWinner: null,
@@ -256,8 +347,8 @@ function startRound(state: BattleGameState, round: number): BattleGameState {
     revealed: [],
     hintsUsed: 0,
     attempts: 0,
-    timeLeft: BATTLE_ROUND_SECONDS,
-    timeTotal: BATTLE_ROUND_SECONDS,
+    timeLeft: state.settings.roundSeconds,
+    timeTotal: state.settings.roundSeconds,
     tileClock: 0,
     paused: false,
     lastWinner: null,
@@ -276,7 +367,8 @@ function revealNoPoints(state: BattleGameState, logLine: string): BattleGameStat
   };
 }
 
-/** بدء فرصة السرقة للفريق الثاني: 15 ثانية، نصف النقاط، كشف مربعين إضافيين. */
+/** بدء فرصة السرقة للفريق الثاني: مدة السرقة من الإعدادات،
+ *  نصف النقاط (إن كان مفعّلاً)، كشف مربعين إضافيين. */
 function startSteal(state: BattleGameState): BattleGameState {
   let revealed = [...state.revealed];
   if (revealed.length < 8) {
@@ -287,8 +379,8 @@ function startSteal(state: BattleGameState): BattleGameState {
     phase: 'steal',
     turn: (1 - state.turn) as 0 | 1,
     attempts: 0,
-    timeLeft: BATTLE_STEAL_SECONDS,
-    timeTotal: BATTLE_STEAL_SECONDS,
+    timeLeft: state.settings.stealSeconds,
+    timeTotal: state.settings.stealSeconds,
     tileClock: 0,
     revealed,
   };
@@ -305,7 +397,7 @@ function timeoutTransition(state: BattleGameState): BattleGameState {
 
 function applyRaid(state: BattleGameState, team: 0 | 1): BattleGameState {
   const opp = (1 - team) as 0 | 1;
-  const stolen = Math.min(BATTLE_RAID_POINTS, state.teams[opp].score);
+  const stolen = Math.min(state.settings.raidPoints, state.teams[opp].score);
   const teams: [BattleTeamState, BattleTeamState] = [
     { ...state.teams[0] },
     { ...state.teams[1] },
@@ -330,11 +422,13 @@ export function battleReducer(
 ): BattleGameState {
   switch (action.type) {
     case 'start': {
+      const settings = clampBattleSettings(action.settings ?? state.settings);
       const fresh = createBattleState(
         state.roomCode,
         action.mode,
         action.teamNames,
-        action.deck ?? buildBattleDeck(),
+        action.deck ?? buildBattleDeck(settings.rounds),
+        settings,
       );
       fresh.playerTeams = { ...state.playerTeams };
       return startRound(fresh, 0);
@@ -398,7 +492,7 @@ export function battleReducer(
         teams[team].streak,
       );
       let shieldMsg = '';
-      if (teams[team].streak % BATTLE_STREAK_FOR_SHIELD === 0) {
+      if (teams[team].streak % state.settings.streakForShield === 0) {
         teams[team].shields += 1;
         shieldMsg = ` وكسب درعاً بسلسلة ${teams[team].streak}!`;
       }
@@ -446,7 +540,7 @@ export function battleReducer(
       const team = state.lastWinner;
       const opp = (1 - team) as 0 | 1;
       if (state.teams[team].raids <= 0) return state;
-      if (state.teams[opp].score < BATTLE_RAID_POINTS) return state;
+      if (state.teams[opp].score < state.settings.raidPoints) return state;
       const teams: [BattleTeamState, BattleTeamState] = [
         { ...state.teams[0] },
         { ...state.teams[1] },
@@ -506,6 +600,40 @@ export function battleReducer(
 
     case 'end': {
       return { ...state, phase: 'finished', paused: false };
+    }
+
+    case 'update-settings': {
+      // قبل البدء: كل الإعدادات + إعادة بناء الرزمة إن تغيّر عدد الجولات.
+      // بين الجولات (reveal): كل شيء عدا عدد الجولات — الرزمة ثابتة.
+      if (state.phase === 'lobby') {
+        const settings = clampBattleSettings({
+          ...state.settings,
+          ...action.settings,
+        });
+        const deck =
+          action.settings.rounds !== undefined
+            ? buildBattleDeck(settings.rounds)
+            : state.deck;
+        const fresh = createBattleState(
+          state.roomCode,
+          state.mode,
+          [state.teams[0].name, state.teams[1].name],
+          deck,
+          settings,
+        );
+        fresh.playerTeams = { ...state.playerTeams };
+        fresh.log = state.log;
+        return fresh;
+      }
+      if (state.phase === 'reveal') {
+        const { rounds: _rounds, ...safe } = action.settings;
+        void _rounds;
+        return {
+          ...state,
+          settings: clampBattleSettings({ ...state.settings, ...safe }),
+        };
+      }
+      return state;
     }
 
     case 'set-team': {

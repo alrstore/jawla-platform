@@ -1,5 +1,5 @@
 /** Socket.IO — الاتصال اللحظي بين الهوست واللاعبين.
- *  الغرف العامة (انضمام/مغادرة/حالة) + أحداث لعبة معركة الصور. */
+ *  الغرف العامة (انضمام/مغادرة/حالة) + أحداث معركة الصور ورقم الحظ. */
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { getRoom, joinRoom } from './rooms';
@@ -10,6 +10,11 @@ import {
   handleBattleGetAnswer,
   handleBattleStart,
 } from '../games/battle-pictures';
+import {
+  ensureLuckyGame,
+  handleLuckyAction,
+  handleLuckyStart,
+} from '../games/lucky-number';
 
 export function attachSocket(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
@@ -42,6 +47,11 @@ export function attachSocket(httpServer: HttpServer): Server {
           const game = ensureBattleGame(room.code);
           socket.emit('battle:state', game);
         }
+        // غرف رقم الحظ تجهّز حالة «لوبي» فور أول انضمام
+        if (room.gameSlug === 'lucky-number') {
+          const game = ensureLuckyGame(room.code);
+          socket.emit('lucky:state', game);
+        }
       },
     );
 
@@ -62,6 +72,10 @@ export function attachSocket(httpServer: HttpServer): Server {
     socket.on('battle:action', (payload) => handleBattleAction(io, socket, payload));
     socket.on('battle:answer', (payload) => handleBattleAnswer(io, socket, payload));
     socket.on('battle:get-answer', (payload) => handleBattleGetAnswer(socket, payload));
+
+    // ---- رقم الحظ ----
+    socket.on('lucky:start', (payload) => handleLuckyStart(io, socket, payload));
+    socket.on('lucky:action', (payload) => handleLuckyAction(io, socket, payload));
 
     socket.on('disconnect', () => {
       // لا حالة دائمة في هذه المرحلة — لا شيء لتنظيفه
