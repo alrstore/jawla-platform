@@ -5,7 +5,7 @@ COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/package.json
 COPY apps/server/package.json ./apps/server/package.json
 COPY packages/shared/package.json ./packages/shared/package.json
-RUN npm install
+RUN npm install --ignore-scripts
 COPY . .
 RUN npm run build
 ENV NODE_ENV=production
