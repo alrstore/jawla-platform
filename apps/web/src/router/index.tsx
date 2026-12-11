@@ -14,6 +14,8 @@ import ContentPolicy from '../pages/public/ContentPolicy';
 import Refund from '../pages/public/Refund';
 import Faq from '../pages/public/Faq';
 import GamePlaceholder from '../pages/public/GamePlaceholder';
+import BattlePicturesPage from '../games/battle-pictures/BattlePicturesPage';
+import DirectPlay from '../games/battle-pictures/DirectPlay';
 import Dashboard from '../pages/dashboard/Dashboard';
 import Launch from '../pages/game/Launch';
 import Room from '../pages/game/Room';
@@ -44,6 +46,8 @@ export const router = createBrowserRouter([
       { path: 'content-policy', element: <ContentPolicy /> },
       { path: 'refund', element: <Refund /> },
       { path: 'faq', element: <Faq /> },
+      { path: 'games/battle-pictures', element: <BattlePicturesPage /> },
+      { path: 'games/battle-pictures/play', element: <DirectPlay /> },
       { path: 'games/:slug', element: <GamePlaceholder /> },
       { path: 'games/launch', element: <RequireAuth><Launch /></RequireAuth> },
       { path: 'games/:slug/room/:code', element: <Room /> },

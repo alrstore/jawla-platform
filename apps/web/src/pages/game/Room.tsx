@@ -2,6 +2,7 @@
  *  المرحلة 1: عرض اللاعبين والحالة. منطق اللعب يأتي مع كل لعبة. */
 import { useParams } from 'react-router-dom';
 import { getGame } from '@jawla/shared';
+import BattlePicturesRoom from '../../games/battle-pictures/BattlePicturesRoom';
 import Card from '../../components/ui/Card';
 import { useRoom } from '../../hooks/useSocket';
 import { getSession } from '../../store/auth';
@@ -9,6 +10,24 @@ import { getSession } from '../../store/auth';
 export default function Room() {
   const { slug, code } = useParams();
   const game = slug ? getGame(slug) : undefined;
+
+  // معركة الصور لها شاشة لعب كاملة — تُعرض بدل الغرفة العامة
+  if (slug === 'battle-pictures' && code) {
+    return <BattlePicturesRoom code={code} />;
+  }
+
+  return <GenericRoom slug={slug} code={code} game={game} />;
+}
+
+function GenericRoom({
+  slug,
+  code,
+  game,
+}: {
+  slug: string | undefined;
+  code: string | undefined;
+  game: ReturnType<typeof getGame>;
+}) {
   const session = getSession();
   const userId = session ? String(session.qId) : 'guest-local';
   const name = session?.name ?? 'ضيف';

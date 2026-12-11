@@ -41,6 +41,21 @@ h4,
   color: #fff;
 }
 
+/* قصاصات احتفال معركة الصور */
+.bp-confetti-piece {
+  position: absolute;
+  top: -16px;
+  width: 10px;
+  height: 16px;
+  border-radius: 2px;
+  animation: bp-fall linear forwards;
+}
+@keyframes bp-fall {
+  to {
+    transform: translateY(110vh) rotate(720deg);
+  }
+}
+
 /* شريط تمرير داكن متناسق */
 ::-webkit-scrollbar {
   width: 10px;

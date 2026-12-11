@@ -1,14 +1,21 @@
 /** Socket.IO — الاتصال اللحظي بين الهوست واللاعبين.
- *  المرحلة 1: انضمام الغرف وبث الحالة. أحداث اللعب نفسها
- *  (نقاط، مؤقّت، غارة/درع) تأتي مع كل لعبة في المرحلة 4. */
+ *  الغرف العامة (انضمام/مغادرة/حالة) + أحداث لعبة معركة الصور. */
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
-import { env } from '../config/env';
 import { getRoom, joinRoom } from './rooms';
+import {
+  ensureBattleGame,
+  handleBattleAction,
+  handleBattleAnswer,
+  handleBattleGetAnswer,
+  handleBattleStart,
+} from '../games/battle-pictures';
 
 export function attachSocket(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
-    cors: { origin: env.clientUrl, methods: ['GET', 'POST'] },
+    // الواجهة تُقدَّم من نفس الخادم في الإنتاج، فأصل الطلب هو أصل الصفحة.
+    // نعكس أصل الطلب بدل تقييده بمضيف التطوير المحلي.
+    cors: { origin: true, methods: ['GET', 'POST'] },
   });
 
   io.on('connection', (socket) => {
@@ -25,9 +32,16 @@ export function attachSocket(httpServer: HttpServer): Server {
           socket.emit('room:error', { message: 'الغرفة غير موجودة' });
           return;
         }
+        socket.data.userId = payload.userId;
+        socket.data.code = room.code;
         socket.join(room.code);
         socket.emit('room:state', room);
         socket.to(room.code).emit('room:state', room);
+        // غرف معركة الصور تجهّز حالة «لوبي» فور أول انضمام
+        if (room.gameSlug === 'battle-pictures') {
+          const game = ensureBattleGame(room.code);
+          socket.emit('battle:state', game);
+        }
       },
     );
 
@@ -42,6 +56,12 @@ export function attachSocket(httpServer: HttpServer): Server {
       if (room) socket.emit('room:state', room);
       else socket.emit('room:error', { message: 'الغرفة غير موجودة' });
     });
+
+    // ---- معركة الصور ----
+    socket.on('battle:start', (payload) => handleBattleStart(io, socket, payload));
+    socket.on('battle:action', (payload) => handleBattleAction(io, socket, payload));
+    socket.on('battle:answer', (payload) => handleBattleAnswer(io, socket, payload));
+    socket.on('battle:get-answer', (payload) => handleBattleGetAnswer(socket, payload));
 
     socket.on('disconnect', () => {
       // لا حالة دائمة في هذه المرحلة — لا شيء لتنظيفه
