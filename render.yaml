@@ -1,0 +1,17 @@
+# منصة جولة — النشر على Render (الخطة المجانية) عبر Blueprint.
+# خدمة ويب واحدة: تبني المشروع كاملاً (مشترك + واجهة + خادم)،
+# والخادم يقدّم الواجهة المبنية من نفس الرابط — رابط دائم واحد للمنصة كلها.
+# لا تضبط VITE_API_URL ولا VITE_SOCKET_URL: الواجهة تتصل بالخادم
+# من نفس الرابط (same-origin) بدون أي متغيرات.
+# متغير PORT يزوّده Render تلقائياً، والخادم يقرأه من البيئة.
+services:
+  - type: web
+    name: jawla-platform
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start --workspace=jawla-server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production

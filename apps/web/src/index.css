@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --blue: #0077ff;
+  --blue2: #00b7ff;
+  --night: #04122e;
+  --night2: #071c42;
+  --night-mid: #030b1f;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: linear-gradient(180deg, #04122e, #030b1f 55%, #04122e);
+  color: #ffffff;
+  font-family: 'Almarai', 'Cairo', sans-serif;
+  font-weight: 700;
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: 'Cairo', 'Almarai', sans-serif;
+  font-weight: 900;
+}
+
+.font-latin {
+  font-family: 'Archivo', 'Cairo', sans-serif;
+  font-weight: 900;
+}
+
+::selection {
+  background: #0077ff;
+  color: #fff;
+}
+
+/* شريط تمرير داكن متناسق */
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #030b1f;
+}
+::-webkit-scrollbar-thumb {
+  background: #0a2a5e;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #0077ff;
+}
